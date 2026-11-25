@@ -53,8 +53,9 @@ def load_sample_dataset(sample_name):
         "indian_liver": "indian_liver.csv",
         "student": "student_performance.csv",
         "student_performance": "student_performance.csv",
-        "agriculture": "agriculture_crop_recommendation.csv",
-        "crop": "agriculture_crop_recommendation.csv",
+        "agriculture": "Crop_recommendation.csv",
+        "crop": "Crop_recommendation.csv",
+        "crop_recommendation": "Crop_recommendation.csv",
         "social": "social_consumer_engagement.csv",
         "social_consumer": "social_consumer_engagement.csv",
     }

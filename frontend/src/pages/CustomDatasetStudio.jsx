@@ -147,7 +147,7 @@ export default function CustomDatasetStudio() {
         max_features: parseInt(maxFeatures),
         feature_selection_method: featureSelectionMethod,
         scale_method: scaleMethod,
-        sample_size: parseInt(sampleSize),
+        sample_size: sampleSize === 'full' ? 'full' : parseInt(sampleSize),
         random_state: 42,
         selected_features: selectedFeatures.length > 0 ? selectedFeatures : undefined,
       });
@@ -276,25 +276,58 @@ export default function CustomDatasetStudio() {
       return { className: c, count, pct };
     });
 
+    // Helper to generate dynamic feature dictionary from real empirical data
+    const candidateCols = overview?.column_names?.filter((c) => c !== targetCol) || [];
+    const buildDynamicDict = () => {
+      return candidateCols.map((col) => {
+        const stats = profile?.descriptive_statistics?.[col];
+        const isNum = stats?.mean !== null && stats?.mean !== undefined;
+        let unit = 'Standardized [AU]';
+        const colLow = col.toLowerCase();
+        if (colLow.includes('nitro') || colLow.includes('phos') || colLow.includes('pota')) unit = 'kg / ha';
+        else if (colLow.includes('temp')) unit = '°C';
+        else if (colLow.includes('humid')) unit = '% RH';
+        else if (colLow === 'ph' || colLow.includes('soil_ph')) unit = 'pH (0-14)';
+        else if (colLow.includes('rain')) unit = 'mm';
+        else if (colLow.includes('age')) unit = 'Years';
+        else if (colLow.includes('salary') || colLow.includes('income')) unit = 'USD ($)';
+        else if (colLow.includes('study') || colLow.includes('hour')) unit = 'Hours';
+        else if (colLow.includes('attend') || colLow.includes('pct') || colLow.includes('rate')) unit = '%';
+        else if (colLow.includes('score') || colLow.includes('grade')) unit = 'Score';
+        else if (colLow.includes('tutor') || colLow.includes('count')) unit = 'Count';
+
+        const rangeStr = isNum && stats && stats.min !== null && stats.max !== null
+          ? `${stats.min} to ${stats.max}`
+          : `${stats?.unique_count || '--'} categories`;
+
+        return {
+          name: col,
+          label: col.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+          unit,
+          type: isNum ? 'Continuous Numerical' : 'Categorical Attribute',
+          range: rangeStr,
+          mean: stats?.mean,
+          median: stats?.median,
+          std: stats?.std,
+          outliers: stats?.outlier_count,
+          missing: stats?.missing_count,
+          description: `Observed feature '${col}' standardized and mapped into quantum angle θ = 2·arctan(x).`,
+        };
+      });
+    };
+
     if (name.includes('student')) {
       return {
         domain: 'Education & Academic Analytics',
         badge: 'Academic Research',
         title: 'Student Academic Grade Tier Classification',
-        summary: 'This dataset investigates the multi-factorial relationship between weekly study habits, class attendance rate, prior examination scores, tutoring sessions, parental guidance, and sleep patterns to predict final academic achievement tiers.',
-        dataCollection: 'Compiled from university Learning Management Systems (LMS) and institutional student records, tracking lecture attendance, weekly study logs, and examination grades across an undergraduate student cohort.',
-        targetObjective: `Classifies each student into one of ${classes.length} achievement tiers (${classes.join(', ')}). In academic institutions, early identification of student tiers enables targeted pedagogical interventions, remedial tutoring, and academic counseling before final semester examinations.`,
-        practicalImpact: 'Enables academic departments to proactively reduce course failure and dropout rates by up to 25%, optimize faculty tutoring office hours, and nominate top-tier scholars for academic awards.',
-        decisionGuidelines: 'Distinction: recommend for research seminars & honors mentoring; Merit: maintain current academic pace; Pass / At-Risk: trigger mandatory tutoring and weekly attendance monitoring.',
+        summary: 'This dataset investigates the relationship between weekly study habits, class attendance rate, prior examination scores, tutoring sessions, parental guidance, and sleep patterns to predict final academic achievement tiers.',
+        dataCollection: 'Compiled from academic learning management systems and institutional student records across undergraduate student cohorts.',
+        targetObjective: `Classifies each student into one of ${classes.length} achievement tiers (${classes.join(', ')}). Early identification enables targeted pedagogical support and academic advising.`,
+        practicalImpact: 'Enables academic departments to support students needing intervention, optimize tutoring resources, and recognize high-achieving scholars.',
+        decisionGuidelines: 'Distinction: honors mentoring; Merit: maintain academic pace; Pass / At-Risk: academic advising and supplemental tutoring.',
         classBreakdown,
-        featureDictionary: [
-          { name: 'study_hours_weekly', label: 'Weekly Study Hours', unit: 'Hours / week', type: 'Continuous', range: '5.0 - 42.0 hrs', description: 'Active self-study and revision time outside scheduled classes. Strongest positive predictor of higher academic grade tiers.' },
-          { name: 'attendance_percentage', label: 'Lecture Attendance', unit: '% Attendance', type: 'Continuous', range: '50.0% - 100.0%', description: 'Lecture and laboratory presence rate. Sub-75% attendance triggers institutional academic probation warnings.' },
-          { name: 'previous_grade_score', label: 'Prior Exam Score', unit: 'Marks (0 - 100)', type: 'Continuous', range: '40.0 - 98.0 marks', description: 'Baseline academic capability measured from past semester standardized examinations or entrance GPA.' },
-          { name: 'tutoring_sessions', label: 'Tutoring Mentorship', unit: 'Sessions / month', type: 'Discrete Count', range: '0 - 8 sessions', description: 'Supplemental peer tutoring, teaching assistant consultations, or remedial problem-solving workshops attended.' },
-          { name: 'parental_involvement', label: 'Guardian Oversight', unit: 'Tier (Low / Med / High)', type: 'Ordinal Categorical', range: '3 discrete levels', description: 'Level of home academic encouragement, parent-teacher engagement, and study environment monitoring.' },
-          { name: 'sleep_hours_daily', label: 'Nightly Sleep Duration', unit: 'Hours / day', type: 'Continuous', range: '4.5 - 9.0 hrs', description: 'Average daily sleep duration reflecting cognitive rest, stress management, and memory consolidation.' },
-        ],
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'Key drivers such as weekly study hours and attendance percentage exhibit multi-factor interactions that are mapped onto multi-qubit Pauli rotation states.',
       };
     } else if (name.includes('agri') || name.includes('crop')) {
@@ -302,21 +335,13 @@ export default function CustomDatasetStudio() {
         domain: 'Smart Agriculture & Soil Science',
         badge: 'Agritech Research',
         title: 'Precision Soil Chemistry & Atmospheric Crop Recommendation',
-        summary: 'This agricultural dataset examines multi-dimensional soil chemistry (Nitrogen, Phosphorus, Potassium ratios, pH) and ambient meteorological parameters (temperature, humidity, rainfall) to recommend the optimal crop variety for sustainable farm yields.',
-        dataCollection: 'Collected using IoT-enabled agricultural field telemetry stations, precision soil chemical test kits, and regional meteorological satellite precipitation feeds across varied agro-climatic farming zones.',
-        targetObjective: `Recommends the best-suited crop among ${classes.length} agricultural varieties (${classes.join(', ')}). Accurate crop recommendation prevents total crop failure, optimizes chemical fertilizer expenditure, and conserves soil microbial health.`,
-        practicalImpact: 'Helps agricultural cooperatives and smallholder farmers maximize harvest success, reduce synthetic fertilizer over-application by up to 30%, conserve irrigation groundwater, and boost farm profitability.',
-        decisionGuidelines: 'Rice: requires high seasonal rainfall (>180mm) and high relative humidity; Maize: moderate nitrogen and temperate conditions; Cotton: high potassium and warm temperature; Chickpea: low moisture and neutral-to-basic pH.',
+        summary: 'This agricultural dataset examines multi-dimensional soil chemistry (Nitrogen, phosphorus, potassium, pH) and ambient meteorological parameters (temperature, humidity, rainfall) to recommend suitable crop varieties across multiclass farming records.',
+        dataCollection: 'Standard agricultural benchmark dataset measuring empirical soil chemistry and regional weather parameters.',
+        targetObjective: `Recommends optimal crop varieties tailored to soil macronutrient composition and meteorological factors (${classes.slice(0, 10).join(', ')}${classes.length > 10 ? ' ...' : ''}).`,
+        practicalImpact: 'Assists agricultural decision-makers and farmers in selecting crops well-suited to local soil nutrients and rainfall patterns to maximize harvest success.',
+        decisionGuidelines: 'Decision boundaries map non-linear relationships between soil minerals and climate onto multi-qubit quantum state overlap fidelities.',
         classBreakdown,
-        featureDictionary: [
-          { name: 'nitrogen_ratio', label: 'Soil Nitrogen (N)', unit: 'kg / hectare (kg/ha)', type: 'Continuous', range: '10.0 - 140.0 kg/ha', description: 'Essential macronutrient ratio responsible for leaf chlorophyll synthesis, vegetative biomass, and vegetative vigor.' },
-          { name: 'phosphorus_ratio', label: 'Soil Phosphorus (P)', unit: 'kg / hectare (kg/ha)', type: 'Continuous', range: '5.0 - 145.0 kg/ha', description: 'Crucial for root proliferation, early seedling vigor, flower initiation, and crop reproductive energy storage.' },
-          { name: 'potassium_ratio', label: 'Soil Potassium (K)', unit: 'kg / hectare (kg/ha)', type: 'Continuous', range: '10.0 - 205.0 kg/ha', description: 'Regulates plant stomatal conductance, osmotic water balance, disease resistance, and grain starch accumulation.' },
-          { name: 'temperature_celsius', label: 'Ambient Temperature', unit: 'Degrees Celsius (°C)', type: 'Continuous', range: '15.0°C - 42.0°C', description: 'Field thermal conditions governing crop metabolic rates, flowering times, and heat stress thresholds.' },
-          { name: 'humidity_percentage', label: 'Relative Humidity', unit: '% Atmospheric RH', type: 'Continuous', range: '20.0% - 99.0%', description: 'Vapor pressure deficit governing plant transpiration and susceptibility to foliar fungal pathogens.' },
-          { name: 'soil_ph', label: 'Soil pH Chemistry', unit: 'pH Scale (0 - 14)', type: 'Continuous', range: '4.5 - 8.5 pH', description: 'Soil acidity or alkalinity index determining chemical mineral solubility and macro-nutrient root absorption.' },
-          { name: 'rainfall_mm', label: 'Seasonal Precipitation', unit: 'Millimeters (mm)', type: 'Continuous', range: '30.0 - 300.0 mm', description: 'Cumulative seasonal rainfall determining groundwater availability and irrigation necessity.' },
-        ],
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'Soil nutrient ratios (N-P-K) and environmental humidity create intricate non-linear boundaries where quantum entanglement gates (CNOT) model co-dependencies between soil pH and rainfall.',
       };
     } else if (name.includes('social') || name.includes('ad') || name.includes('consumer')) {
@@ -325,18 +350,12 @@ export default function CustomDatasetStudio() {
         badge: 'Marketing Intelligence',
         title: 'Social Network Ad Conversion & Purchase Decision',
         summary: 'This dataset explores consumer demographics, estimated household salaries, daily active screen time, and weekly platform engagement to predict digital advertisement conversion likelihood.',
-        dataCollection: 'Gathered from digital advertising platform clickstreams and e-commerce shopping sessions, capturing verified demographic profiles, salary estimates, and in-app interaction telemetry.',
-        targetObjective: `Determines user purchase conversion actions (${classes.join(' vs ')}). High precision prevents wasted advertising ad spend by focusing promotional campaigns on receptive consumer profiles.`,
-        practicalImpact: 'Reduces Customer Acquisition Cost (CAC) by up to 35%, eliminates wasted ad budget on non-converting demographics, and enables automated programmatic real-time ad bidding.',
-        decisionGuidelines: 'Purchased: serve targeted product checkout incentives, dynamic remarketing, and loyalty promotions; Not Purchased: avoid high-cost bid auctions to prevent ad fatigue and budget leakage.',
+        dataCollection: 'Gathered from digital advertising platform interaction logs capturing demographic profiles, salary estimates, and session interaction metrics.',
+        targetObjective: `Determines user purchase conversion actions (${classes.join(' vs ')}). High precision focuses promotional campaigns on receptive consumer profiles.`,
+        practicalImpact: 'Optimizes promotional ad budget allocation on high-propensity consumer demographics.',
+        decisionGuidelines: 'Purchased: serve targeted product checkout incentives; Not Purchased: avoid high-cost bid auctions.',
         classBreakdown,
-        featureDictionary: [
-          { name: 'user_age', label: 'Consumer Age', unit: 'Years', type: 'Continuous', range: '18 - 65 yrs', description: 'Chronological age of the user. Older demographic cohorts frequently exhibit higher disposable income conversion propensity.' },
-          { name: 'estimated_annual_salary', label: 'Estimated Annual Salary', unit: 'USD ($) / year', type: 'Continuous', range: '$15,000 - $150,000', description: 'Estimated gross yearly household income determining disposable purchasing power and luxury product affordability.' },
-          { name: 'daily_social_hours', label: 'Daily Social Screen Time', unit: 'Hours / day', type: 'Continuous', range: '0.5 - 7.5 hrs', description: 'Active hours spent browsing social media feeds daily, reflecting digital attention span and ad exposure opportunity.' },
-          { name: 'weekly_interactions', label: 'Weekly Platform Engagements', unit: 'Actions / week', type: 'Discrete Count', range: '5 - 95 actions', description: 'Aggregated weekly frequency of likes, comments, bookmarking, and link clicks indicating platform engagement level.' },
-          { name: 'primary_device', label: 'Client Device Category', unit: 'Device Type', type: 'Categorical', range: 'Mobile, Desktop, Tablet', description: 'Dominant hardware platform utilized during browsing, influencing checkout friction and payment UX.' },
-        ],
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'The interplay between user age and disposable annual salary is mapped into non-linear Hilbert space angles, distinguishing spontaneous purchasers from non-converting users.',
       };
     } else if (name.includes('iris')) {
@@ -345,17 +364,12 @@ export default function CustomDatasetStudio() {
         badge: 'Pattern Recognition',
         title: 'Fisher Iris Morphological Species Classification',
         summary: 'The classic Fisher Iris benchmark evaluates sepal length, sepal width, petal length, and petal width to discriminate between three morphologically distinct Iris species.',
-        dataCollection: 'Collected by botanist Edgar Anderson on the Gaspé Peninsula (Quebec, Canada), systematically recording 150 specimens across three species from wild colonies.',
+        dataCollection: 'Collected by botanist Edgar Anderson on the Gaspé Peninsula, recording 150 specimens across three species from wild colonies.',
         targetObjective: `Classifies botanical specimens into species (${classes.join(', ')}). Iris Setosa is linearly separable, while Versicolor and Virginica share overlapping geometric boundaries in classical Euclidean space.`,
-        practicalImpact: 'Serves as the golden standard benchmark for evaluating non-linear classifier boundaries, geometric kernel mappings, and quantum state Hilbert space separability.',
-        decisionGuidelines: 'Setosa: completely isolated by petal dimensions (<2cm); Versicolor & Virginica: require joint sepal and petal multi-qubit entanglement to resolve boundary samples.',
+        practicalImpact: 'Serves as the foundational benchmark for evaluating non-linear classifier boundaries, geometric kernel mappings, and quantum state Hilbert space separability.',
+        decisionGuidelines: 'Setosa: isolated by petal dimensions (<2cm); Versicolor & Virginica: require joint sepal and petal multi-qubit entanglement to resolve boundary samples.',
         classBreakdown,
-        featureDictionary: [
-          { name: 'sepal_length', label: 'Sepal Length', unit: 'Centimeters (cm)', type: 'Continuous', range: '4.3 - 7.9 cm', description: 'Longitudinal length of the outer floral calyx sepal protecting the flower bud.' },
-          { name: 'sepal_width', label: 'Sepal Width', unit: 'Centimeters (cm)', type: 'Continuous', range: '2.0 - 4.4 cm', description: 'Transverse width of the outer floral calyx sepal.' },
-          { name: 'petal_length', label: 'Petal Length', unit: 'Centimeters (cm)', type: 'Continuous', range: '1.0 - 6.9 cm', description: 'Longitudinal length of the inner floral corolla petal. Most powerful morphological discriminator.' },
-          { name: 'petal_width', label: 'Petal Width', unit: 'Centimeters (cm)', type: 'Continuous', range: '0.1 - 2.5 cm', description: 'Transverse width of the inner floral corolla petal.' },
-        ],
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'Petal length and petal width dimensions serve as the strongest discriminators, transformed into 4-qubit quantum rotation angles.',
       };
     } else if (name.includes('wine')) {
@@ -364,20 +378,12 @@ export default function CustomDatasetStudio() {
         badge: 'Chemical Analytics',
         title: 'Wine Cultivar Spectrometric Classification',
         summary: 'Derived from chemical analysis of wines grown in the same region in Italy, measuring 13 constituents (alcohol, malic acid, ash, flavanoids, color intensity, proline).',
-        dataCollection: 'Derived from high-performance liquid chromatography (HPLC) and atomic absorption spectrometry conducted on wines harvested in the Piedmont region of Italy.',
+        dataCollection: 'Derived from chromatographic and spectrometric analysis conducted on regional wine harvests.',
         targetObjective: `Distinguishes wine origin across ${classes.length} cultivars (${classes.join(', ')}). High cultivar accuracy protects geographical indicator designations and vintage authenticity.`,
-        practicalImpact: 'Chemically authenticates Protected Designation of Origin (PDO) vintages, prevents commercial counterfeiting and dilution fraud, and guides enologists in fermentation quality control.',
-        decisionGuidelines: 'Cultivar 1: high alcohol and high proline (>1000 mg/L); Cultivar 2: lower flavanoids and lighter color intensity; Cultivar 3: elevated malic acid and high ash alcalinity.',
+        practicalImpact: 'Chemically authenticates vintage classifications, prevents commercial dilution fraud, and guides enologists in fermentation quality control.',
+        decisionGuidelines: 'Cultivar 1: high alcohol and high proline; Cultivar 2: lower flavanoids and lighter color; Cultivar 3: elevated malic acid and high ash alcalinity.',
         classBreakdown,
-        featureDictionary: [
-          { name: 'alcohol', label: 'Alcohol Concentration', unit: '% by Volume', type: 'Continuous', range: '11.0% - 14.8%', description: 'Ethanol concentration synthesized during yeast fermentation of grape sugars.' },
-          { name: 'malic_acid', label: 'Malic Acid', unit: 'g / L', type: 'Continuous', range: '0.74 - 5.80 g/L', description: 'Dicarboxylic organic acid providing crisp tartness; diminishes with malolactic fermentation.' },
-          { name: 'ash', label: 'Ash Mineral Residue', unit: 'g / L', type: 'Continuous', range: '1.36 - 3.23 g/L', description: 'Total inorganic mineral residue remaining after complete organic combustion.' },
-          { name: 'alcalinity_of_ash', label: 'Ash Alcalinity', unit: 'mEq / L', type: 'Continuous', range: '10.6 - 30.0', description: 'Buffering capacity of mineral ash against organic wine acids.' },
-          { name: 'flavanoids', label: 'Flavanoids Polyphenols', unit: 'g / L', type: 'Continuous', range: '0.34 - 5.08 g/L', description: 'Potent antioxidant polyphenols responsible for color stability, astringency, and wine aging potential.' },
-          { name: 'color_intensity', label: 'Color Intensity', unit: 'Absorbance Units', type: 'Continuous', range: '1.28 - 13.0', description: 'Spectrophotometric absorbance at 420 nm + 520 nm reflecting anthocyanin extraction.' },
-          { name: 'proline', label: 'Proline Amino Acid', unit: 'mg / L', type: 'Continuous', range: '278 - 1680 mg/L', description: 'Dominant amino acid marker that cannot be assimilated by yeast, reflecting grape ripeness and cultivar origin.' },
-        ],
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'Chemical concentrations (flavanoids, color intensity, proline) are reduced to optimal qubit representations to detect subtle cultivar differences.',
       };
     } else if (name.includes('liver')) {
@@ -385,49 +391,16 @@ export default function CustomDatasetStudio() {
         domain: 'Clinical Gastroenterology & Healthcare',
         badge: 'Medical Diagnostics',
         title: 'Liver Disease Patient Diagnosis & Risk Assessment',
-        summary: 'Collected in North East Andhra Pradesh, India, evaluating age, gender, bilirubin levels, alkaline phosphatase, and protein ratios to detect patient liver disease risk.',
-        dataCollection: 'Gathered from clinical patient health records and biochemical laboratory blood panels across diagnostic hospitals in Andhra Pradesh, India.',
+        summary: 'Evaluates age, gender, bilirubin levels, alkaline phosphatase, and protein ratios to detect patient liver disease risk.',
+        dataCollection: 'Gathered from clinical patient health records and biochemical laboratory blood panels across diagnostic hospitals.',
         targetObjective: `Classifies clinical outcomes into diseased vs healthy liver profiles (${classes.join(' vs ')}). High sensitivity (recall) is clinically critical to avoid missing at-risk patients requiring intervention.`,
-        practicalImpact: 'Supports rapid medical triaging in outpatient gastroenterology clinics, alerting physicians to patients with elevated hepatic enzyme necrosis who require ultrasound imaging.',
-        decisionGuidelines: 'Liver Disease: immediate hepatology specialist referral, liver function panel monitoring, and ultrasound elastography; Healthy Control: routine annual health screening.',
+        practicalImpact: 'Supports medical triaging in outpatient gastroenterology clinics, alerting physicians to patients requiring specialized diagnostic consultation.',
+        decisionGuidelines: 'Liver Disease: specialist referral and liver function monitoring; Healthy Control: routine health screening.',
         classBreakdown,
-        featureDictionary: [
-          { name: 'Age', label: 'Patient Age', unit: 'Years', type: 'Continuous', range: '4 - 90 yrs', description: 'Patient chronological age. Incidence of chronic liver injury increases in middle-to-older age demographics.' },
-          { name: 'Total_Bilirubin', label: 'Total Serum Bilirubin', unit: 'mg / dL', type: 'Continuous', range: '0.4 - 75.0 mg/dL', description: 'Orange-yellow pigment breakdown product of hemoglobin. Elevated bilirubin produces clinical jaundice.' },
-          { name: 'Direct_Bilirubin', label: 'Direct Bilirubin', unit: 'mg / dL', type: 'Continuous', range: '0.1 - 19.7 mg/dL', description: 'Conjugated water-soluble bilirubin processed by functional liver hepatocytes.' },
-          { name: 'Alkaline_Phosphotase', label: 'Alkaline Phosphatase (ALP)', unit: 'IU / L', type: 'Continuous', range: '63 - 2110 IU/L', description: 'Enzyme concentrated in biliary duct cells; elevated ALP indicates cholestasis or bile duct obstruction.' },
-          { name: 'Alamine_Aminotransferase', label: 'ALT Transaminase', unit: 'IU / L', type: 'Continuous', range: '10 - 2000 IU/L', description: 'Primary biomarker enzyme specific to liver parenchyma necrosis and viral hepatitis injury.' },
-          { name: 'Aspartate_Aminotransferase', label: 'AST Transaminase', unit: 'IU / L', type: 'Continuous', range: '10 - 4929 IU/L', description: 'Mitochondrial enzyme released into bloodstream upon hepatocellular lysis or myocardial tissue damage.' },
-          { name: 'Albumin', label: 'Serum Albumin', unit: 'g / dL', type: 'Continuous', range: '0.9 - 5.5 g/dL', description: 'Major blood plasma protein synthesized exclusively by the liver; depleted in chronic hepatic cirrhosis.' },
-        ],
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'Enzyme markers (ALT, AST) and bilirubin levels exhibit severe variance and skewness, normalized into bounded quantum rotation angles.',
       };
     } else {
-      // Dynamic profile for custom uploaded datasets
-      const cols = overview?.column_names?.filter((c) => c !== targetCol) || [];
-      const dynamicDict = cols.slice(0, 10).map((col) => {
-        const stats = profile?.descriptive_statistics?.[col];
-        const isNum = stats?.mean !== null && stats?.mean !== undefined;
-        let unit = 'Standardized Unit [AU]';
-        const colLow = col.toLowerCase();
-        if (colLow.includes('age')) unit = 'Years';
-        else if (colLow.includes('salary') || colLow.includes('income') || colLow.includes('price') || colLow.includes('cost') || colLow.includes('revenue')) unit = 'USD ($)';
-        else if (colLow.includes('pct') || colLow.includes('percent') || colLow.includes('rate') || colLow.includes('ratio')) unit = '% / Ratio';
-        else if (colLow.includes('hour') || colLow.includes('time') || colLow.includes('duration')) unit = 'Hours';
-        else if (colLow.includes('count') || colLow.includes('num') || colLow.includes('freq')) unit = 'Integer Count';
-        else if (colLow.includes('score') || colLow.includes('grade') || colLow.includes('mark')) unit = 'Score Points';
-
-        const rangeStr = isNum && stats ? `${stats.min} to ${stats.max}` : `${stats?.unique_count || '--'} unique levels`;
-        return {
-          name: col,
-          label: col.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
-          unit,
-          type: isNum ? 'Continuous Numerical' : 'Categorical Attribute',
-          range: rangeStr,
-          description: `Feature '${col}' normalized and mapped into quantum rotation angle θ = 2·arctan(x) in PennyLane circuit.`,
-        };
-      });
-
       return {
         domain: 'Custom Tabular Machine Learning',
         badge: 'User Ingested Data',
@@ -438,7 +411,7 @@ export default function CustomDatasetStudio() {
         practicalImpact: 'Evaluates whether parameterized quantum Hilbert state space embedding offers separability advantages for domain-specific tabular datasets.',
         decisionGuidelines: `Samples are assigned to one of ${classes.length} categories based on distance-weighted voting from k nearest training neighbors.`,
         classBreakdown,
-        featureDictionary: dynamicDict,
+        featureDictionary: buildDynamicDict(),
         featureInsights: 'Continuous numerical attributes are standardized and mapped into unitary quantum rotation angles to explore non-Euclidean nearest-neighbor margins.',
       };
     }
@@ -674,31 +647,61 @@ export default function CustomDatasetStudio() {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
               <span className="text-[11px] text-slate-400 block">Dataset Name</span>
-              <strong className="text-sm font-bold text-white truncate block">{overview.filename}</strong>
+              <strong className="text-sm font-bold text-white truncate block" title={overview.filename}>{overview.filename}</strong>
             </div>
             <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
-              <span className="text-[11px] text-slate-400 block">Total Rows</span>
+              <span className="text-[11px] text-slate-400 block">Total Records</span>
               <strong className="text-base font-bold text-cyan-400">{overview.total_rows.toLocaleString()}</strong>
             </div>
             <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
-              <span className="text-[11px] text-slate-400 block">Total Features</span>
-              <strong className="text-base font-bold text-indigo-400">{overview.total_columns}</strong>
-            </div>
-            <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
-              <span className="text-[11px] text-slate-400 block">Missing Values</span>
-              <strong className={`text-base font-bold ${overview.missing_value_count > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                {overview.missing_value_count}
+              <span className="text-[11px] text-slate-400 block">Input Features</span>
+              <strong className="text-base font-bold text-indigo-400">
+                {profile.dataset_structure?.input_features_count ?? (overview.cleaned_columns_count ? overview.cleaned_columns_count - 1 : overview.total_columns - 1)}
               </strong>
             </div>
             <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
-              <span className="text-[11px] text-slate-400 block">Duplicates</span>
-              <strong className="text-base font-bold text-slate-300">{overview.duplicate_record_count}</strong>
+              <span className="text-[11px] text-slate-400 block">Target Column</span>
+              <strong className="text-base font-bold text-emerald-400 truncate block">
+                {profile.recommended_target || targetColumn || '1 Target'}
+              </strong>
             </div>
             <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
-              <span className="text-[11px] text-slate-400 block">Memory Footprint</span>
-              <strong className="text-base font-bold text-slate-300">{overview.memory_usage_mb} MB</strong>
+              <span className="text-[11px] text-slate-400 block">Raw &rarr; Cleaned Cols</span>
+              <strong className="text-base font-bold text-slate-300">
+                {overview.raw_total_columns || overview.total_columns} &rarr; {overview.cleaned_columns_count || overview.total_columns}
+              </strong>
+            </div>
+            <div className="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
+              <span className="text-[11px] text-slate-400 block">Excluded Empty Cols</span>
+              <strong className={`text-base font-bold ${overview.excluded_columns_count > 0 ? 'text-amber-400' : 'text-slate-400'}`}>
+                {overview.excluded_columns_count ?? 0}
+              </strong>
             </div>
           </div>
+
+          {/* Excluded Empty Columns Alert Box */}
+          {overview.excluded_columns && overview.excluded_columns.length > 0 && (
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 space-y-3">
+              <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                <span>Quality Audit: {overview.excluded_columns.length} Empty Column(s) Automatically Excluded</span>
+              </div>
+              <p className="text-xs text-slate-300">
+                The uploaded file contains {overview.raw_total_columns} total columns. The automated data quality audit detected {overview.excluded_columns.length} column(s) containing 100% missing values. These columns have been excluded from candidate features and quantum encoding:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                {overview.excluded_columns.map((exc, idx) => (
+                  <div key={idx} className="rounded-lg bg-slate-950/80 border border-slate-800 p-2.5 text-xs font-mono">
+                    <span className="text-amber-300 font-bold block">{exc.column_name}</span>
+                    <span className="text-slate-400 text-[10px] block mt-0.5">{exc.reason}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="text-[11px] text-emerald-400 font-medium">
+                Cleaned dataset structure: <strong>{profile.dataset_structure?.input_features_count ?? (overview.cleaned_columns_count - 1)} input features</strong> + <strong>1 target column</strong> ('{profile.recommended_target || targetColumn}').
+              </div>
+            </div>
+          )}
 
           {/* Automated Task Identification Box */}
           <div className="rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-slate-900 via-cyan-950/20 to-slate-900 p-6">
@@ -723,10 +726,19 @@ export default function CustomDatasetStudio() {
               )}
             </div>
 
-            {profile.class_imbalance_warning && (
-              <div className="mt-4 rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-300 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span>{profile.class_imbalance_warning}</span>
+            {/* Mathematically sound class balance status */}
+            {profile.class_balance_status && (
+              <div className={`mt-4 rounded-xl p-3 text-xs flex items-center gap-2 border ${
+                profile.class_balance_analysis?.is_balanced
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              }`}>
+                {profile.class_balance_analysis?.is_balanced ? (
+                  <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-400" />
+                )}
+                <span className="font-medium">{profile.class_balance_status}</span>
               </div>
             )}
 
@@ -1057,19 +1069,19 @@ export default function CustomDatasetStudio() {
                 {/* Sample Subsampling Guard */}
                 <div className="rounded-xl bg-slate-950 p-4 border border-slate-800">
                   <label className="text-xs font-bold text-slate-200 block mb-1">
-                    Quantum Runtime Sample Guard: <strong className="text-cyan-400">{sampleSize} samples</strong>
+                    Experimental Sampling Tier: <strong className="text-cyan-400">{sampleSize === 'full' ? 'Full Dataset' : `${sampleSize} records`}</strong>
                   </label>
                   <select
                     value={sampleSize}
-                    onChange={(e) => setSampleSize(parseInt(e.target.value))}
+                    onChange={(e) => setSampleSize(e.target.value === 'full' ? 'full' : parseInt(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs font-semibold text-white focus:outline-none"
                   >
-                    <option value="150">150 Samples (Fastest ~1s)</option>
-                    <option value="200">200 Samples (Standard ~2s)</option>
-                    <option value="350">350 Samples (Detailed ~5s)</option>
-                    <option value="500">500 Samples (Full scale ~10s)</option>
+                    <option value="200">Quick Preview: 200 records (160 train / 40 test)</option>
+                    <option value="500">Standard Experiment: 500 records (400 train / 100 test)</option>
+                    <option value="1000">Extended Experiment: 1,000 records (800 train / 200 test)</option>
+                    <option value="full">Full Dataset: All {overview?.total_rows?.toLocaleString() || '--'} records</option>
                   </select>
-                  <span className="text-[10px] text-slate-500 mt-1 block">Preserves stratification</span>
+                  <span className="text-[10px] text-slate-500 mt-1 block">Stratified 80:20 split applied identically to all 5 models</span>
                 </div>
               </div>
 
@@ -1163,7 +1175,7 @@ export default function CustomDatasetStudio() {
                   <div className="rounded-lg bg-slate-900 p-2.5 border border-slate-800">
                     <span className="text-[10px] text-slate-500 block">Estimated Train / Test</span>
                     <strong className="text-indigo-400 font-mono">
-                      ~{Math.round(sampleSize * (1 - testSize))} train / ~{Math.round(sampleSize * testSize)} test
+                      ~{Math.round((sampleSize === 'full' ? (overview?.total_rows || 2200) : parseInt(sampleSize)) * (1 - testSize))} train / ~{Math.round((sampleSize === 'full' ? (overview?.total_rows || 2200) : parseInt(sampleSize)) * testSize)} test
                     </strong>
                   </div>
                   <div className="rounded-lg bg-slate-900 p-2.5 border border-slate-800">
@@ -2016,10 +2028,13 @@ export default function CustomDatasetStudio() {
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      {prediction.confidence ? `${(prediction.confidence * 100).toFixed(1)}% Consensus` : 'Classical Match'}
+                      {prediction.score_label || 'Weighted Voting Score'}
                     </span>
-                    <span className={`text-sm font-bold ${prediction.agreement ? 'text-emerald-400' : 'text-amber-400'}`}>
-                      {prediction.agreement ? '✓ 100% Agreement' : `Classical: ${prediction.classical_predicted_class}`}
+                    <span className="text-base font-mono font-bold text-cyan-400 block">
+                      {((prediction.weighted_voting_score ?? prediction.confidence) * 100).toFixed(1)}% Agreement
+                    </span>
+                    <span className={`text-[11px] font-semibold ${prediction.agreement ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {prediction.agreement ? '✓ Quantum & Classical Agree' : `Classical: ${prediction.classical_predicted_class}`}
                     </span>
                   </div>
                 </div>

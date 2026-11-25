@@ -1,8 +1,10 @@
 """
 Comprehensive Tabular Preprocessing Pipeline
 Leakage-free scaling, categorical encoding, feature selection, and quantum angle mapping.
+Includes configurable stratified sampling (Quick Preview, Standard, Extended, Full),
+per-class train/test breakdown, and cache invalidation.
 """
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Dict, Any, List, Tuple, Optional, Union
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -21,7 +23,7 @@ class DataPreprocessor:
         max_features: int = 4,
         feature_selection_method: str = "f_classif",
         scale_method: str = "standard",
-        sample_size: Optional[int] = 200,
+        sample_size: Optional[Union[int, str]] = 200,
         random_state: int = 42,
         selected_features: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
@@ -29,14 +31,17 @@ class DataPreprocessor:
         Executes complete end-to-end preprocessing:
         1. Separate features and target (exclude target column from features)
         2. Filter by user-selected features if specified
-        3. Impute missing values and encode categorical features
-        4. Optional stratified subsampling for quantum runtime feasibility
-        5. Stratified train-test split (zero data leakage)
-        6. Fit scaler on X_train only, transform X_test
-        7. Feature selection / PCA down to max_features (qubit count)
-        8. Map to quantum rotation angles [-pi, pi]
+        3. Exclude any empty columns (100% missing values)
+        4. Impute missing values and encode categorical features
+        5. Configurable stratified sampling (200, 500, 1000, or Full dataset)
+        6. Stratified train-test split (zero data leakage)
+        7. Fit scaler on X_train only, transform X_test
+        8. Feature selection / PCA down to max_features (qubit count)
+        9. Map to quantum rotation angles [-pi, pi]
+        10. Invalidate downstream model training cache
         """
         df = DatasetService.get_dataset(dataset_id).copy()
+        raw_df = DatasetService.get_raw_dataset(dataset_id)
         original_shape = [int(len(df)), int(len(df.columns))]
         warnings_list: List[str] = []
 
@@ -53,9 +58,15 @@ class DataPreprocessor:
         y_raw = df[target_column]
         X_raw = df.drop(columns=[target_column])
 
+        # Exclude any 100% missing / empty columns from features
+        empty_cols = [c for c in X_raw.columns if X_raw[c].isna().all() or X_raw[c].dropna().empty]
+        if empty_cols:
+            warnings_list.append(f"Automatically excluded {len(empty_cols)} empty column(s): {', '.join(empty_cols)}.")
+            X_raw = X_raw.drop(columns=empty_cols)
+
         # Filter to user-selected input features if specified
         if selected_features and isinstance(selected_features, list) and len(selected_features) > 0:
-            valid_feats = [col for col in selected_features if col in X_raw.columns and col != target_column]
+            valid_feats = [col for col in selected_features if col in X_raw.columns and col != target_column and col not in empty_cols]
             if len(valid_feats) > 0:
                 X_raw = X_raw[valid_feats]
             else:
@@ -101,19 +112,36 @@ class DataPreprocessor:
             raise ValueError("No valid predictive features remaining after data cleaning.")
 
         original_feature_names = list(X_clean.columns)
-        total_samples = len(X_clean)
+        total_available_samples = len(X_clean)
 
-        # Stratified subsampling for computationally intensive quantum simulation
+        # Parse configurable sampling size:
+        # Options: 200 (Quick Preview), 500 (Standard), 1000 (Extended), or "full" / None (All records)
+        target_sample_size: Optional[int] = None
+        if sample_size is not None and str(sample_size).lower() not in ["full", "all", "none", "-1"]:
+            try:
+                parsed_size = int(sample_size)
+                if 0 < parsed_size < total_available_samples:
+                    # Minimum sample size must be at least n_classes * 2
+                    min_required = max(n_classes * 2, 20)
+                    target_sample_size = max(parsed_size, min_required)
+            except (ValueError, TypeError):
+                target_sample_size = None
+
         sample_reduced = False
-        if sample_size and total_samples > sample_size:
+        if target_sample_size is not None and target_sample_size < total_available_samples:
             sample_reduced = True
             X_clean, _, y_encoded, _ = train_test_split(
                 X_clean,
                 y_encoded,
-                train_size=sample_size,
+                train_size=target_sample_size,
                 stratify=y_encoded,
                 random_state=random_state,
             )
+            tier_name = f"Sampled Subset ({len(X_clean)} of {total_available_samples} records)"
+        else:
+            tier_name = f"Full Dataset ({total_available_samples} records)"
+
+        actual_total_samples = len(X_clean)
 
         # Stratified train/test split (Zero Data Leakage)
         X_train_df, X_test_df, y_train, y_test = train_test_split(
@@ -123,6 +151,26 @@ class DataPreprocessor:
             stratify=y_encoded,
             random_state=random_state,
         )
+
+        # Calculate exact per-class train and test sample counts
+        train_class_counts = {class_names[c]: int((y_train == c).sum()) for c in range(n_classes)}
+        test_class_counts = {class_names[c]: int((y_test == c).sum()) for c in range(n_classes)}
+
+        sampling_info = {
+            "tier_name": tier_name,
+            "requested_sample_size": sample_size,
+            "actual_sample_size": actual_total_samples,
+            "total_dataset_rows": total_available_samples,
+            "is_subsampled": sample_reduced,
+            "sampling_percentage": round((actual_total_samples / total_available_samples) * 100, 2),
+            "train_samples": len(y_train),
+            "test_samples": len(y_test),
+            "train_percentage": round(100.0 * (1.0 - test_size), 1),
+            "test_percentage": round(100.0 * test_size, 1),
+            "per_class_train_counts": train_class_counts,
+            "per_class_test_counts": test_class_counts,
+            "stratified": True,
+        }
 
         # Leakage-Free Scaling (fit ONLY on X_train)
         if scale_method == "minmax":
@@ -167,7 +215,7 @@ class DataPreprocessor:
         X_test_angles = 2.0 * np.arctan(X_test_reduced)
 
         explanation = (
-            f"Preprocessed {total_samples} samples. "
+            f"Preprocessed {actual_total_samples} samples ({tier_name}). "
             f"Fitted {scale_method.capitalize()}Scaler exclusively on {len(y_train)} training instances. "
         )
         if n_orig_features > target_features:
@@ -191,11 +239,12 @@ class DataPreprocessor:
             "selected_features": selected_feature_names,
             "feature_medians": feature_medians,
             "n_qubits": target_features,
-            "total_samples": total_samples,
+            "total_samples": actual_total_samples,
             "train_samples": len(y_train),
             "test_samples": len(y_test),
+            "sampling_info": sampling_info,
             "original_shape": original_shape,
-            "processed_shape": [total_samples, target_features],
+            "processed_shape": [actual_total_samples, target_features],
             "warnings": warnings_list,
             "X_train_scaled": X_train_scaled,
             "X_test_scaled": X_test_scaled,
@@ -210,21 +259,26 @@ class DataPreprocessor:
         }
 
         # Cache in global dataset store
+        # IMPORTANT: Setting new preprocessing configuration INVALIDATES previous training cache
         session = DatasetService.get_session(dataset_id)
         session["configured"] = True
         session["preprocessed_data"] = processed_state
+        session["trained"] = False
+        session["trained_models"] = None
+        session["report_path"] = None
 
         return {
             "dataset_id": dataset_id,
             "target_column": target_column,
             "original_shape": original_shape,
-            "processed_shape": [total_samples, target_features],
+            "processed_shape": [actual_total_samples, target_features],
             "original_feature_count": n_orig_features,
             "selected_feature_count": target_features,
             "selected_feature_names": selected_feature_names,
-            "total_samples": total_samples,
+            "total_samples": actual_total_samples,
             "train_samples": len(y_train),
             "test_samples": len(y_test),
+            "sampling_info": sampling_info,
             "classes": class_names,
             "number_of_classes": n_classes,
             "scale_method": scale_method,

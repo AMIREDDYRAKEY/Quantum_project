@@ -1,6 +1,11 @@
 """
 PennyLane Quantum Feature Maps & Quantum Distance Engine
 Implements native quantum state encoding and inversion overlap state fidelity.
+Provides:
+- Z Feature Map (First-order Pauli-Z phase rotations)
+- ZZ Feature Map (Second-order Pauli-Z with pairwise CNOT entangling ladders)
+- Pauli Feature Map (Non-commuting RX, RY, RZ rotations with coupling)
+- Hybrid Feature Map (Combined superposition, Z rotations, ZZ entanglement, and multi-axis Pauli)
 """
 from typing import Dict, Any, List, Optional, Tuple, Callable
 import time
@@ -18,21 +23,29 @@ def angle_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
 
 
 def z_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
-    """First-order Pauli-Z Feature Map (separable product state, no entanglement)."""
+    """
+    First-order Pauli-Z Feature Map.
+    Applies Hadamard layer followed by single-qubit RZ phase rotations.
+    Generates separable product state without entanglement.
+    """
     for _ in range(depth):
         for i, wire in enumerate(wires):
+            qml.Hadamard(wires=wire)
             if i < len(features):
-                qml.Hadamard(wires=wire)
                 qml.RZ(float(features[i]), wires=wire)
 
 
 def zz_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
-    """Second-order Pauli-Z evolution with CNOT entanglement ladders."""
+    """
+    Second-order Pauli-Z Feature Map (Havlíček et al., Nature 2019).
+    Includes Hadamard layer, first-order RZ rotations, and genuine
+    pairwise entangling interactions via CNOT ladders with non-linear phase.
+    """
     n = len(wires)
     for _ in range(depth):
         for i, wire in enumerate(wires):
+            qml.Hadamard(wires=wire)
             if i < len(features):
-                qml.Hadamard(wires=wire)
                 qml.RZ(float(features[i]), wires=wire)
         for i in range(n - 1):
             if i + 1 < len(features):
@@ -43,12 +56,15 @@ def zz_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
 
 
 def pauli_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
-    """Non-commuting Pauli rotation operators (RX, RY, RZ) with entanglement."""
+    """
+    Non-commuting Pauli rotation operators (RX, RY, RZ) with linear entanglement.
+    Enables rich non-commuting Hilbert state rotations.
+    """
     n = len(wires)
     for _ in range(depth):
         for i, wire in enumerate(wires):
+            qml.Hadamard(wires=wire)
             if i < len(features):
-                qml.Hadamard(wires=wire)
                 qml.RX(float(features[i]), wires=wire)
                 qml.RY(float(features[i]), wires=wire)
                 qml.RZ(float(features[i]), wires=wire)
@@ -58,12 +74,38 @@ def pauli_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
 
 def hybrid_feature_map(features: np.ndarray, wires: List[int], depth: int = 1):
     """
-    IEEE ICOCT 2025 Extended Combined Feature Map.
-    Cascades Z, ZZ, and Pauli layers sequentially for maximal Hilbert space expressivity.
+    Hybrid Quantum Feature Map.
+    Genuinely unifies:
+    1. Uniform superposition (Hadamard layer)
+    2. Pauli-Z phase rotations (RZ)
+    3. Second-order ZZ pairwise entangling interactions (CNOT + RZ + CNOT)
+    4. Non-commuting multi-axis Pauli rotations (RX, RY)
+    5. Circular boundary entanglement coupling (connecting last to first qubit)
     """
-    z_feature_map(features, wires=wires, depth=depth)
-    zz_feature_map(features, wires=wires, depth=depth)
-    pauli_feature_map(features, wires=wires, depth=depth)
+    n = len(wires)
+    for _ in range(depth):
+        # 1. Superposition
+        for i, wire in enumerate(wires):
+            qml.Hadamard(wires=wire)
+        # 2. First-order Z phase rotations
+        for i, wire in enumerate(wires):
+            if i < len(features):
+                qml.RZ(float(features[i]), wires=wire)
+        # 3. Second-order ZZ entangling interaction
+        for i in range(n - 1):
+            if i + 1 < len(features):
+                interaction = (np.pi - float(features[i])) * (np.pi - float(features[i + 1]))
+                qml.CNOT(wires=[wires[i], wires[i + 1]])
+                qml.RZ(interaction, wires=wires[i + 1])
+                qml.CNOT(wires=[wires[i], wires[i + 1]])
+        # 4. Multi-axis non-commuting Pauli rotations
+        for i, wire in enumerate(wires):
+            if i < len(features):
+                qml.RX(float(features[i]), wires=wire)
+                qml.RY(float(features[i]), wires=wire)
+        # 5. Boundary ring entanglement coupling
+        if n > 2:
+            qml.CNOT(wires=[wires[-1], wires[0]])
 
 
 FEATURE_MAP_REGISTRY: Dict[str, Callable] = {
@@ -95,8 +137,15 @@ class QuantumSimilarityEngine:
         self._state_qnode = _circuit
 
     def get_quantum_state(self, x: np.ndarray) -> np.ndarray:
-        """Execute parameterized circuit and return full 2^N statevector."""
-        return np.asarray(self._state_qnode(x), dtype=np.complex128)
+        """
+        Execute parameterized circuit on PennyLane default.qubit simulator
+        and return normalized 2^N statevector.
+        """
+        raw_state = np.asarray(self._state_qnode(x), dtype=np.complex128)
+        norm = np.linalg.norm(raw_state)
+        if norm > 0:
+            return raw_state / norm
+        return raw_state
 
     def compute_fidelity_matrix(
         self,
@@ -108,6 +157,7 @@ class QuantumSimilarityEngine:
         Calculates State Overlap Fidelity: F(x, x') = |<psi(x)|phi(x')>|^2
         and Quantum Distance: D_Q(x, x') = 1 - F(x, x').
         Returns: (Fidelity_Matrix [N_test, N_train], Distance_Matrix [N_test, N_train])
+        Guarantees F in [0, 1] and D in [0, 1] with D(x, x) == 0.
         """
         N_train = len(X_train)
         N_test = len(X_test)
@@ -119,11 +169,11 @@ class QuantumSimilarityEngine:
         # Compute test state vectors
         states_test = np.array([self.get_quantum_state(X_test[i]) for i in range(N_test)])
 
-        # Exact quantum state overlap inner products
+        # Exact quantum state overlap inner products: <psi_test | psi_train>
         inner_products = np.matmul(states_test, states_train.conj().T)
         fidelities = np.abs(inner_products) ** 2
         fidelities = np.clip(fidelities, 0.0, 1.0)
-        distances = 1.0 - fidelities
+        distances = np.clip(1.0 - fidelities, 0.0, 1.0)
 
         return fidelities, distances
 

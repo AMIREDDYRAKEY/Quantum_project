@@ -10,6 +10,7 @@ Executes comprehensive side-by-side benchmarking:
 from typing import Dict, Any, List, Optional
 import time
 import numpy as np
+import pandas as pd
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.metrics import (
     accuracy_score,
@@ -36,6 +37,7 @@ class TrainingService:
         1. Classical KNN (Scikit-Learn baseline)
         2. All four PennyLane Quantum Feature Maps: Z, ZZ, Pauli, and Hybrid.
         Provides honest, empirical performance comparisons without fabricated metrics.
+        Uses identical training and test splits across all five models.
         """
         session = DatasetService.get_session(dataset_id)
         if not session.get("configured") or not session.get("preprocessed_data"):
@@ -281,7 +283,7 @@ class TrainingService:
             },
         ]
 
-        # Identify best overall model and best quantum model
+        # Identify best overall model and best quantum model empirically
         best_overall_entry = max(comparison_table, key=lambda m: (m["accuracy"], m["f1_score"]))
         best_overall_model = best_overall_entry["model_name"]
 
@@ -352,10 +354,11 @@ class TrainingService:
         }
 
         hardware_disclosure = (
-            "Classical KNN runs on CPU vectorized arithmetic. "
-            f"Quantum KNN models were simulated using PennyLane's 'default.qubit' statevector simulator with {data['n_qubits']} qubits. "
-            "Classical CPU simulation incurs matrix exponential overhead ($O(2^N)$), "
-            "whereas physical quantum hardware (QPU) computes state preparation and overlap fidelity directly via quantum swap tests."
+            "Classical KNN executes on CPU vectorized Euclidean distance. "
+            f"Quantum KNN models were simulated on PennyLane's 'default.qubit' statevector simulator using {data['n_qubits']} qubits. "
+            "Simulating quantum states on classical CPUs incurs exponential statevector memory and computation overhead ($O(2^N)$), "
+            "whereas physical quantum processing units (QPUs) evaluate state overlaps via physical interference (e.g. quantum swap test). "
+            "Note that end-to-end Quantum KNN requires O(N) pair comparisons against N training states unless coupled with quantum associative memory."
         )
 
         results_payload = {
@@ -366,6 +369,7 @@ class TrainingService:
             "feature_map": primary_map,
             "qubits_used": data["n_qubits"],
             "selected_features": data["selected_features"],
+            "sampling_info": data.get("sampling_info"),
             "classical_knn": c_metrics,
             "quantum_knn": primary_q_metrics,
             "all_quantum_models": q_models,
@@ -417,10 +421,11 @@ class TrainingService:
         Executes live inference on user input for any chosen model:
         'classical', 'z', 'zz', 'pauli', or 'hybrid'.
         Does not retrain models. Uses cached state representations and scalers.
+        Validates that the model was trained on the current preprocessing configuration.
         """
         session = DatasetService.get_session(dataset_id)
         if not session.get("trained") or not session.get("trained_models"):
-            raise ValueError("Model must be trained on this dataset before making predictions.")
+            raise ValueError("Model must be trained on this dataset before making predictions. (Preprocessing configuration was updated).")
 
         data = session["preprocessed_data"]
         trained = session["trained_models"]
@@ -442,10 +447,10 @@ class TrainingService:
             else:
                 raw_row.append(feature_medians.get(col, 0.0))
 
-        input_arr = np.array(raw_row, dtype=np.float64).reshape(1, -1)
+        input_df = pd.DataFrame(np.array(raw_row, dtype=np.float64).reshape(1, -1), columns=orig_cols)
 
         # Transform using the trained scaler (zero leakage)
-        scaled_row = data["scaler"].transform(input_arr)
+        scaled_row = data["scaler"].transform(input_df)
 
         # Apply feature selection/PCA if used during training
         if data["selector"] is not None:
@@ -519,7 +524,7 @@ class TrainingService:
         agreement = (q_pred_idx == c_pred_idx)
         explanation = (
             f"{model_display} predicted '{primary_pred}' "
-            f"(Confidence: {primary_conf*100:.1f}%). "
+            f"(Weighted Voting Score: {primary_conf*100:.1f}%). "
             f"Classical KNN predicted '{c_pred_label}' via Euclidean metric. "
             f"{'Both quantum and classical representations agree.' if agreement else 'Quantum Hilbert state space geometry separated this instance differently from classical Euclidean space.'}"
         )
@@ -529,6 +534,10 @@ class TrainingService:
             "selected_feature_map": selected_q_map,
             "predicted_class": primary_pred,
             "confidence": primary_conf,
+            "weighted_voting_score": primary_conf,
+            "neighbour_agreement": primary_conf,
+            "score_label": "Weighted Voting Score",
+            "score_description": "Normalized sum of quantum state overlap fidelities among K nearest neighbors (not an uncalibrated probability).",
             "quantum_predicted_class": q_pred_label,
             "classical_predicted_class": c_pred_label,
             "agreement": agreement,
@@ -550,24 +559,7 @@ class TrainingService:
                 "classical_predicted_class": res["classical_predicted_class"],
                 "agreement": res["agreement"],
                 "quantum_confidence": res["quantum_confidence"],
-            })
-        return {
-            "total_records": len(records),
-            "predictions": predictions,
-        }
-
-    @staticmethod
-    def predict_batch(dataset_id: str, records: List[Dict[str, float]]) -> Dict[str, Any]:
-        """Runs batch predictions across multiple input rows."""
-        predictions = []
-        for i, row in enumerate(records):
-            res = TrainingService.predict_single(dataset_id, row)
-            predictions.append({
-                "row_index": i + 1,
-                "quantum_predicted_class": res["quantum_predicted_class"],
-                "classical_predicted_class": res["classical_predicted_class"],
-                "agreement": res["agreement"],
-                "quantum_confidence": res["quantum_confidence"],
+                "weighted_voting_score": res["weighted_voting_score"],
             })
         return {
             "total_records": len(records),
