@@ -72,6 +72,45 @@ def test_data_preprocessor(sample_df):
     assert set(res_filtered['selected_feature_names']) == {'feature1', 'feature2'}
 
 
+def test_data_preprocessor_robustness_safeguards():
+    """Validates edge cases in data cleaning to guarantee no accidental drop of predictive features."""
+    np.random.seed(123)
+    df_edge = pd.DataFrame({
+        'feat_normal': np.random.randn(50),
+        'feat_const': [1.0] * 50,  # Zero variance
+        'empty_col': [None] * 50,  # 100% missing
+        'id_col': [f'id_{i}' for i in range(50)],  # Unique ID strings
+        'Target_Class': ['A'] * 25 + ['B'] * 25,
+    })
+    DatasetService.store_dataset('test_edge_ds', df_edge, 'test_edge.csv')
+
+    # 1. Target with differing case: 'target_class' vs 'Target_Class'
+    res_case = DataPreprocessor.configure_and_preprocess(
+        dataset_id='test_edge_ds',
+        target_column='target_class',
+        max_features=2,
+    )
+    assert res_case['target_column'] == 'Target_Class'
+    assert 'feat_normal' in res_case['selected_feature_names']
+
+    # 2. Selected features with mismatched name falls back cleanly without crashing
+    res_fallback = DataPreprocessor.configure_and_preprocess(
+        dataset_id='test_edge_ds',
+        target_column='Target_Class',
+        selected_features=['nonexistent_1', 'nonexistent_2'],
+    )
+    assert len(res_fallback['selected_feature_names']) > 0
+
+    # 3. Completely empty target raises clear ValueError
+    df_bad_target = pd.DataFrame({
+        'f1': [1, 2, 3, 4],
+        'bad_target': [None, None, None, None]
+    })
+    DatasetService.store_dataset('test_bad_target', df_bad_target, 'bad.csv')
+    with pytest.raises(ValueError, match="100% missing values"):
+        DataPreprocessor.configure_and_preprocess('test_bad_target', target_column='bad_target')
+
+
 def test_quantum_similarity_engine():
     engine = QuantumSimilarityEngine(n_wires=2, feature_map='hybrid', depth=1)
     x1 = np.array([0.5, 1.2])

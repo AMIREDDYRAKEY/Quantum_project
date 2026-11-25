@@ -73,6 +73,11 @@ export default function CustomDatasetStudio() {
     if (!file) return;
     setLoading(true);
     setErrorMsg('');
+    setSelectedFeatures([]);
+    setTargetColumn('');
+    setConfigInfo(null);
+    setResults(null);
+    setPrediction(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -95,6 +100,11 @@ export default function CustomDatasetStudio() {
   const handleLoadSample = async (sampleName) => {
     setLoading(true);
     setErrorMsg('');
+    setSelectedFeatures([]);
+    setTargetColumn('');
+    setConfigInfo(null);
+    setResults(null);
+    setPrediction(null);
     try {
       const res = await api.loadSampleDataset(sampleName);
       if (res.data?.data) {
@@ -121,8 +131,15 @@ export default function CustomDatasetStudio() {
       if (res.data?.data) {
         setProfile(res.data.data);
         const cols = res.data.data.column_names || overview?.column_names || [];
-        const recTarget = res.data.data.recommended_target || res.data.data.candidate_target_columns?.[0] || (cols.length > 0 ? cols[cols.length - 1] : '');
+        const excludedCols = res.data.data.excluded_columns?.map((e) => e.column_name) || [];
+        const validCols = cols.filter((c) => !excludedCols.includes(c));
+        const recTarget =
+          res.data.data.recommended_target ||
+          res.data.data.candidate_target_columns?.[0] ||
+          (validCols.length > 0 ? validCols[validCols.length - 1] : '');
         setTargetColumn(recTarget);
+        const candidateFeats = validCols.filter((c) => c !== recTarget);
+        setSelectedFeatures(candidateFeats);
       }
     } catch (err) {
       console.error('Profile fetch failed:', err);
@@ -133,11 +150,29 @@ export default function CustomDatasetStudio() {
   // STEP 3: CONFIGURE & PREPROCESS
   // ==========================================
   const handleConfigure = async () => {
-    const targetToUse = targetColumn || profile?.recommended_target || profile?.candidate_target_columns?.[0] || (overview?.column_names?.length > 0 ? overview.column_names[overview.column_names.length - 1] : '');
+    const excludedCols = overview?.excluded_columns?.map((e) => e.column_name) || [];
+    const validCols = (overview?.column_names || []).filter((c) => !excludedCols.includes(c));
+    const targetToUse =
+      targetColumn ||
+      profile?.recommended_target ||
+      profile?.candidate_target_columns?.[0] ||
+      (validCols.length > 0 ? validCols[validCols.length - 1] : '');
     if (!targetToUse) {
-      setErrorMsg('Please select a target classification column.');
+      setErrorMsg('Please select a valid target classification column.');
       return;
     }
+
+    const candidateFeatures = validCols.filter((c) => c !== targetToUse);
+    const featsToUse =
+      selectedFeatures.length > 0
+        ? selectedFeatures.filter((f) => f !== targetToUse && candidateFeatures.includes(f))
+        : candidateFeatures;
+
+    if (featsToUse.length === 0) {
+      setErrorMsg('Please select at least one feature column for training.');
+      return;
+    }
+
     setLoading(true);
     setErrorMsg('');
     try {
@@ -149,7 +184,7 @@ export default function CustomDatasetStudio() {
         scale_method: scaleMethod,
         sample_size: sampleSize === 'full' ? 'full' : parseInt(sampleSize),
         random_state: 42,
-        selected_features: selectedFeatures.length > 0 ? selectedFeatures : undefined,
+        selected_features: featsToUse,
       });
       if (res.data?.data) {
         setConfigInfo(res.data.data);
@@ -419,21 +454,29 @@ export default function CustomDatasetStudio() {
 
   const handleTargetChange = (newTarget) => {
     setTargetColumn(newTarget);
-    if (selectedFeatures.includes(newTarget)) {
+    const excludedCols = overview?.excluded_columns?.map((e) => e.column_name) || [];
+    const candidates = (overview?.column_names || []).filter((c) => c !== newTarget && !excludedCols.includes(c));
+    if (selectedFeatures.length > 0) {
       setSelectedFeatures(selectedFeatures.filter((f) => f !== newTarget));
+    } else {
+      setSelectedFeatures(candidates);
     }
   };
 
   const toggleFeature = (feat) => {
-    if (selectedFeatures.includes(feat)) {
-      setSelectedFeatures(selectedFeatures.filter((f) => f !== feat));
+    const excludedCols = overview?.excluded_columns?.map((e) => e.column_name) || [];
+    const candidates = overview?.column_names?.filter((c) => c !== targetColumn && !excludedCols.includes(c)) || [];
+    const current = selectedFeatures.length === 0 ? [...candidates] : [...selectedFeatures];
+    if (current.includes(feat)) {
+      setSelectedFeatures(current.filter((f) => f !== feat));
     } else {
-      setSelectedFeatures([...selectedFeatures, feat]);
+      setSelectedFeatures([...current, feat]);
     }
   };
 
   const selectAllFeatures = () => {
-    const candidates = overview?.column_names?.filter((c) => c !== targetColumn) || [];
+    const excludedCols = overview?.excluded_columns?.map((e) => e.column_name) || [];
+    const candidates = overview?.column_names?.filter((c) => c !== targetColumn && !excludedCols.includes(c)) || [];
     setSelectedFeatures(candidates);
   };
 
@@ -960,8 +1003,11 @@ export default function CustomDatasetStudio() {
       {/* STEP 3: QUANTUM PREPROCESSING CONFIGURATION               */}
       {/* ========================================================= */}
       {currentStep === 3 && profile && (() => {
-        const candidateFeatures = overview?.column_names?.filter((c) => c !== targetColumn) || [];
-        const activeCount = selectedFeatures.length > 0 ? selectedFeatures.length : candidateFeatures.length;
+        const excludedCols = overview?.excluded_columns?.map((e) => e.column_name) || [];
+        const candidateFeatures = overview?.column_names?.filter((c) => c !== targetColumn && !excludedCols.includes(c)) || [];
+        const activeCount = selectedFeatures.length > 0
+          ? selectedFeatures.filter((f) => candidateFeatures.includes(f)).length
+          : candidateFeatures.length;
 
         return (
           <div className="space-y-6">
@@ -985,10 +1031,10 @@ export default function CustomDatasetStudio() {
                     onChange={(e) => handleTargetChange(e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs font-bold text-cyan-400 focus:outline-none"
                   >
-                    {profile.candidate_target_columns?.map((c) => (
+                    {profile.candidate_target_columns?.filter((c) => !excludedCols.includes(c)).map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
-                    {overview.column_names.filter(c => !profile.candidate_target_columns?.includes(c)).map((c) => (
+                    {overview.column_names.filter((c) => !excludedCols.includes(c) && !profile.candidate_target_columns?.includes(c)).map((c) => (
                       <option key={c} value={c}>{c} (User Selected)</option>
                     ))}
                   </select>

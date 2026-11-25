@@ -45,32 +45,79 @@ class DataPreprocessor:
         original_shape = [int(len(df)), int(len(df.columns))]
         warnings_list: List[str] = []
 
+        session = DatasetService.get_session(dataset_id)
+        excluded_info = session.get("excluded_columns", [])
+        excluded_col_names = [e.get("column_name", "") for e in excluded_info]
+
         if target_column not in df.columns:
-            raise ValueError(f"Target column '{target_column}' does not exist in dataset.")
+            # Check if user accidentally selected an excluded 100% missing column
+            if target_column in excluded_col_names or target_column.lower() in [c.lower() for c in excluded_col_names]:
+                raise ValueError(
+                    f"Selected target column '{target_column}' contains 100% missing values (all rows are NaN) "
+                    f"and was automatically excluded during dataset profiling. Please select a valid classification column with actual labels."
+                )
+
+            # Fallback search if casing differs
+            target_match = [c for c in df.columns if c.lower() == target_column.lower()]
+            if target_match:
+                target_column = target_match[0]
+            else:
+                raise ValueError(f"Target column '{target_column}' does not exist in dataset. Available columns: {list(df.columns)}")
+
+        # Validate that target column is not completely empty (100% missing)
+        if df[target_column].isna().all() or df[target_column].dropna().empty:
+            raise ValueError(
+                f"Selected target column '{target_column}' contains 100% missing values (all rows are NaN). "
+                f"Please select a valid classification column with actual labels."
+            )
 
         # Drop rows where target is missing
-        n_missing_target = df[target_column].isna().sum()
+        n_missing_target = int(df[target_column].isna().sum())
         if n_missing_target > 0:
             warnings_list.append(f"Dropped {n_missing_target} records with missing target values.")
             df = df.dropna(subset=[target_column])
 
+        if len(df) == 0:
+            raise ValueError(f"No records remaining after removing rows with missing target '{target_column}'.")
+
         # Separate X and y
         y_raw = df[target_column]
-        X_raw = df.drop(columns=[target_column])
 
-        # Exclude any 100% missing / empty columns from features
-        empty_cols = [c for c in X_raw.columns if X_raw[c].isna().all() or X_raw[c].dropna().empty]
+        # Available non-target columns in cleaned df
+        available_cols = [c for c in df.columns if c != target_column]
+
+        # Exclude any 100% missing / empty columns from candidate features
+        empty_cols = [c for c in available_cols if df[c].isna().all() or df[c].dropna().empty]
         if empty_cols:
             warnings_list.append(f"Automatically excluded {len(empty_cols)} empty column(s): {', '.join(empty_cols)}.")
-            X_raw = X_raw.drop(columns=empty_cols)
+
+        candidate_cols = [c for c in available_cols if c not in empty_cols]
+        if not candidate_cols:
+            raise ValueError(
+                f"The dataset contains no valid predictive feature columns besides target '{target_column}'. "
+                f"All other columns are completely empty or missing."
+            )
 
         # Filter to user-selected input features if specified
         if selected_features and isinstance(selected_features, list) and len(selected_features) > 0:
-            valid_feats = [col for col in selected_features if col in X_raw.columns and col != target_column and col not in empty_cols]
+            col_map = {c.lower(): c for c in candidate_cols}
+            valid_feats = []
+            for f in selected_features:
+                if f in candidate_cols:
+                    valid_feats.append(f)
+                elif f.lower() in col_map:
+                    valid_feats.append(col_map[f.lower()])
+
             if len(valid_feats) > 0:
-                X_raw = X_raw[valid_feats]
+                X_raw = df[valid_feats].copy()
             else:
-                warnings_list.append("Specified features not found; defaulted to all available predictive features.")
+                warnings_list.append(
+                    f"None of the specified features {selected_features} matched available candidate features. "
+                    f"Defaulted to all available predictive features: {', '.join(candidate_cols)}."
+                )
+                X_raw = df[candidate_cols].copy()
+        else:
+            X_raw = df[candidate_cols].copy()
 
         # Encode target classes
         label_encoder = LabelEncoder()
@@ -79,15 +126,17 @@ class DataPreprocessor:
         n_classes = len(class_names)
 
         if n_classes < 2:
-            raise ValueError("Target column must contain at least 2 distinct classes.")
+            raise ValueError(f"Target column '{target_column}' must contain at least 2 distinct classes (found {n_classes}).")
 
-        # Drop identifier columns (high cardinality string columns)
+        # Drop identifier columns (high cardinality string columns) ONLY IF it does not drop all features
         cols_to_drop = []
         for col in X_raw.columns:
-            if X_raw[col].dtype == object and X_raw[col].nunique() == len(X_raw):
-                cols_to_drop.append(col)
+            if X_raw[col].dtype == object and len(X_raw) > 20 and X_raw[col].nunique() == len(X_raw):
+                # Ensure dropping does not deplete all features
+                if len(X_raw.columns) - len(cols_to_drop) > 1:
+                    cols_to_drop.append(col)
         if cols_to_drop:
-            warnings_list.append(f"Excluded high-cardinality ID columns: {', '.join(cols_to_drop)}.")
+            warnings_list.append(f"Excluded high-cardinality ID column(s): {', '.join(cols_to_drop)}.")
             X_raw = X_raw.drop(columns=cols_to_drop)
 
         # Impute missing values & encode categorical features
@@ -103,13 +152,25 @@ class DataPreprocessor:
                 filled = series.fillna(mode_val).astype(str)
                 X_clean[col] = LabelEncoder().fit_transform(filled)
 
-        # Drop constant columns (zero variance)
+        # Drop constant columns (zero variance) ONLY IF other informative columns remain
         constant_cols = [c for c in X_clean.columns if X_clean[c].nunique() <= 1]
         if constant_cols:
-            X_clean = X_clean.drop(columns=constant_cols)
+            remaining_cols = [c for c in X_clean.columns if c not in constant_cols]
+            if len(remaining_cols) > 0:
+                warnings_list.append(f"Dropped {len(constant_cols)} zero-variance column(s): {', '.join(constant_cols)}.")
+                X_clean = X_clean[remaining_cols]
+            else:
+                warnings_list.append(
+                    f"Notice: All candidate features ({', '.join(constant_cols)}) have zero variance. "
+                    f"Retained with standard scaling to permit model execution."
+                )
 
-        if X_clean.empty:
-            raise ValueError("No valid predictive features remaining after data cleaning.")
+        if X_clean.empty or len(X_clean.columns) == 0:
+            raise ValueError(
+                f"No valid predictive features remaining after data cleaning. "
+                f"Target column: '{target_column}', Candidate features evaluated: {list(X_raw.columns)}. "
+                f"Please ensure the dataset contains at least one column with valid feature data."
+            )
 
         original_feature_names = list(X_clean.columns)
         total_available_samples = len(X_clean)

@@ -50,4 +50,7 @@ def parse_and_store_file(filename: str, file_bytes: bytes) -> Tuple[str, pd.Data
     if df.empty:
         raise ValueError("The uploaded file contains no data.")
 
+    # Sanitize column names: strip leading/trailing whitespace and remove BOM
+    df.columns = [str(c).strip().lstrip("\ufeff") for c in df.columns]
+
     return dataset_id, df, clean_filename

@@ -1,0 +1,201 @@
+{
+  "dataset_overview": {
+    "raw_shape": [
+      2200,
+      10
+    ],
+    "cleaned_columns": [
+      "Nitrogen",
+      "phosphorus",
+      "potassium",
+      "temperature",
+      "humidity",
+      "ph",
+      "rainfall",
+      "label"
+    ],
+    "excluded_columns": [
+      {
+        "column_name": "Unnamed: 8",
+        "reason": "100% missing values (all rows are NaN/null)",
+        "missing_count": 2200,
+        "missing_percentage": 100.0
+      },
+      {
+        "column_name": "Unnamed: 9",
+        "reason": "100% missing values (all rows are NaN/null)",
+        "missing_count": 2200,
+        "missing_percentage": 100.0
+      }
+    ],
+    "class_balance_status": "Balanced Dataset: All 22 classes contain 100 samples each.",
+    "num_classes": 22,
+    "imbalance_ratio": 1.0
+  },
+  "partition": {
+    "tier_name": "Full Dataset (2200 records)",
+    "train_samples": 1760,
+    "test_samples": 440,
+    "selected_features": [
+      "Nitrogen",
+      "phosphorus",
+      "potassium",
+      "humidity"
+    ],
+    "qubit_count": 4,
+    "prep_time_sec": 0.0526
+  },
+  "quantum_validation": {
+    "z": {
+      "normalization": 1.0,
+      "self_fidelity": 1.0,
+      "self_distance": 0.0,
+      "symmetry_verified": true,
+      "distinct_fidelity": 0.008465,
+      "total_gates": 8,
+      "cnot_gates": 0,
+      "has_entanglement": false
+    },
+    "zz": {
+      "normalization": 1.0,
+      "self_fidelity": 1.0,
+      "self_distance": 0.0,
+      "symmetry_verified": true,
+      "distinct_fidelity": 0.159218,
+      "total_gates": 17,
+      "cnot_gates": 6,
+      "has_entanglement": true
+    },
+    "pauli": {
+      "normalization": 1.0,
+      "self_fidelity": 1.0,
+      "self_distance": 0.0,
+      "symmetry_verified": true,
+      "distinct_fidelity": 0.029128,
+      "total_gates": 19,
+      "cnot_gates": 3,
+      "has_entanglement": true
+    },
+    "hybrid": {
+      "normalization": 1.0,
+      "self_fidelity": 1.0,
+      "self_distance": 0.0,
+      "symmetry_verified": true,
+      "distinct_fidelity": 0.012744,
+      "total_gates": 26,
+      "cnot_gates": 7,
+      "has_entanglement": true
+    }
+  },
+  "experiment_results": {
+    "models": {
+      "classical": {
+        "model_name": "Classical KNN (Scikit-Learn)",
+        "accuracy": 0.9114,
+        "f1_macro": 0.9109,
+        "precision_macro": 0.9124,
+        "recall_macro": 0.9114,
+        "train_time_sec": 0.0023,
+        "inference_time_sec": 0.0033,
+        "is_best_model": true,
+        "is_best_quantum": false
+      },
+      "z": {
+        "model_name": "Z Feature Map QKNN",
+        "accuracy": 0.9068,
+        "f1_macro": 0.905,
+        "precision_macro": 0.9057,
+        "recall_macro": 0.9068,
+        "train_time_sec": 1.962,
+        "inference_time_sec": 0.5375,
+        "is_best_model": false,
+        "is_best_quantum": true
+      },
+      "zz": {
+        "model_name": "ZZ Feature Map QKNN",
+        "accuracy": 0.8409,
+        "f1_macro": 0.8392,
+        "precision_macro": 0.8447,
+        "recall_macro": 0.8409,
+        "train_time_sec": 4.0419,
+        "inference_time_sec": 1.0522,
+        "is_best_model": false,
+        "is_best_quantum": false
+      },
+      "pauli": {
+        "model_name": "Pauli Feature Map QKNN",
+        "accuracy": 0.8977,
+        "f1_macro": 0.8961,
+        "precision_macro": 0.8975,
+        "recall_macro": 0.8977,
+        "train_time_sec": 4.0997,
+        "inference_time_sec": 1.0523,
+        "is_best_model": false,
+        "is_best_quantum": false
+      },
+      "hybrid": {
+        "model_name": "Hybrid Feature Map QKNN",
+        "accuracy": 0.8568,
+        "f1_macro": 0.8548,
+        "precision_macro": 0.8616,
+        "recall_macro": 0.8568,
+        "train_time_sec": 5.12,
+        "inference_time_sec": 1.3281,
+        "is_best_model": false,
+        "is_best_quantum": false
+      }
+    },
+    "best_overall_model": "Classical KNN (Scikit-Learn)",
+    "best_quantum_model": "Z Feature Map QKNN",
+    "comparison_summary": "Hybrid Feature Map attained 85.7% accuracy (-5.0% vs Z, +1.6% vs ZZ, -4.1% vs Pauli). Individual feature maps produced sharper or competitive localized margins for this dataset.",
+    "total_experiment_time_sec": 19.41
+  },
+  "metric_verification": "ALL_5_MODELS_MATHEMATICALLY_VERIFIED",
+  "live_predictions": {
+    "classical": {
+      "model_used": "Classical KNN (Scikit-Learn)",
+      "predicted_class": "jute",
+      "score": 1.0,
+      "score_label": "Weighted Voting Score",
+      "agreement": false,
+      "k_neighbors_count": 3
+    },
+    "z": {
+      "model_used": "Quantum KNN (Z Feature Map)",
+      "predicted_class": "rice",
+      "score": 0.6659,
+      "score_label": "Weighted Voting Score",
+      "agreement": false,
+      "k_neighbors_count": 3
+    },
+    "zz": {
+      "model_used": "Quantum KNN (ZZ Feature Map)",
+      "predicted_class": "rice",
+      "score": 1.0,
+      "score_label": "Weighted Voting Score",
+      "agreement": false,
+      "k_neighbors_count": 3
+    },
+    "pauli": {
+      "model_used": "Quantum KNN (PAULI Feature Map)",
+      "predicted_class": "jute",
+      "score": 0.6652,
+      "score_label": "Weighted Voting Score",
+      "agreement": true,
+      "k_neighbors_count": 3
+    },
+    "hybrid": {
+      "model_used": "Quantum KNN (HYBRID Feature Map)",
+      "predicted_class": "rice",
+      "score": 1.0,
+      "score_label": "Weighted Voting Score",
+      "agreement": false,
+      "k_neighbors_count": 3
+    }
+  },
+  "pdf_report": {
+    "path": "C:\\Users\\Welcome\\Desktop\\Final Projects\\Rakesh\\Code Files\\backend\\data\\reports\\full_eval_crop_quantum_knn_report.pdf",
+    "size_bytes": 14240,
+    "size_kb": 13.91
+  }
+}
