@@ -2,6 +2,10 @@ import urllib.request
 import json
 import time
 
+if __name__ != "__main__":
+    import pytest
+    pytest.skip("manual live-server verification script; excluded from pytest collection", allow_module_level=True)
+
 def post(url, data):
     req = urllib.request.Request(
         url,

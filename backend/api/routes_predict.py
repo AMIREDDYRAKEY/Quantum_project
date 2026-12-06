@@ -1,6 +1,7 @@
 """Real-Time Inference Playground API Endpoints"""
 from flask import Blueprint, jsonify, request
 import numpy as np
+import pandas as pd
 from backend.core.data_manager import DataManager
 from backend.core.quantum_knn import QuantumKNNClassifier
 from backend.core.classical_knn import ClassicalKNNBaseline
@@ -35,10 +36,20 @@ def predict_single():
         )
 
         input_arr = np.array(raw_features, dtype=np.float64).reshape(1, -1)
+        feature_names = data["original_features"]
+        if input_arr.shape[1] != len(feature_names):
+            return jsonify({
+                "status": "error",
+                "message": (
+                    f"Expected {len(feature_names)} input features for {dataset_name}; "
+                    f"received {input_arr.shape[1]}."
+                ),
+            }), 400
+        input_frame = pd.DataFrame(input_arr, columns=feature_names)
 
         # Scale features using the trained scaler
         if data["scaler"] is not None:
-            input_scaled = data["scaler"].transform(input_arr)
+            input_scaled = data["scaler"].transform(input_frame)
         else:
             input_scaled = input_arr
 
@@ -77,7 +88,7 @@ def predict_single():
 
         elif model_type in ["adaptive_hybrid_qknn", "ah_qknn"]:
             ah_model = AdaptiveHybridQKNN(
-                candidate_feature_maps=["z", "zz", "pauli", "hybrid"],
+                candidate_feature_maps=["z", "zz", "pauli", "hybrid", "paper_hybrid"],
                 candidate_k=[1, 3, 5],
                 weighted=True,
                 n_wires=n_wires,

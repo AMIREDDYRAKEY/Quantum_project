@@ -1,5 +1,10 @@
 import sys
 from pathlib import Path
+
+if __name__ != "__main__":
+    import pytest
+    pytest.skip("manual endpoint verification script; excluded from pytest collection", allow_module_level=True)
+
 ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))

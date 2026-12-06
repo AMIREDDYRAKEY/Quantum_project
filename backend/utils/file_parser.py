@@ -54,3 +54,15 @@ def parse_and_store_file(filename: str, file_bytes: bytes) -> Tuple[str, pd.Data
     df.columns = [str(c).strip().lstrip("\ufeff") for c in df.columns]
 
     return dataset_id, df, clean_filename
+
+
+async def save_and_parse_upload(upload: Any) -> Tuple[str, pd.DataFrame, str]:
+    """Compatibility adapter for the retired FastAPI route module.
+
+    The supported Flask upload route uses the synchronous parser directly.
+    Keeping this thin adapter means legacy imports remain safe without
+    maintaining a second implementation of validation or file persistence.
+    """
+    filename = getattr(upload, "filename", None) or "uploaded_dataset.csv"
+    file_bytes = await upload.read()
+    return parse_and_store_file(filename, file_bytes)

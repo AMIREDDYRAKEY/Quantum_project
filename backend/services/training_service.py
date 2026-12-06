@@ -5,23 +5,17 @@ Executes comprehensive side-by-side benchmarking:
 2. Z Feature Map QKNN (PennyLane default.qubit)
 3. ZZ Feature Map QKNN (PennyLane default.qubit)
 4. Pauli Feature Map QKNN (PennyLane default.qubit)
-5. Hybrid Feature Map QKNN (PennyLane default.qubit)
+5. Existing Hybrid Feature Map QKNN (PennyLane default.qubit)
+6. Paper-aligned Hybrid Feature Map QKNN (PennyLane default.qubit)
 """
 from typing import Dict, Any, List, Optional
 import time
 import numpy as np
 import pandas as pd
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    confusion_matrix,
-    classification_report,
-)
 from backend.services.dataset_service import DatasetService
-from backend.quantum.qknn_engine import QuantumSimilarityEngine
+from backend.core.evaluation import compute_classification_metrics
+from backend.core.quantum_similarity import QuantumSimilarityEngine
 
 
 class TrainingService:
@@ -31,11 +25,14 @@ class TrainingService:
         k: int = 3,
         feature_map: str = "hybrid",
         weighted_voting: bool = True,
+        generate_report: bool = False,
+        report_output_dir: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Executes genuine side-by-side benchmark comparing:
         1. Classical KNN (Scikit-Learn baseline)
-        2. All four PennyLane Quantum Feature Maps: Z, ZZ, Pauli, and Hybrid.
+        2. All supported PennyLane Quantum Feature Maps, including the separate
+           paper-aligned Hybrid variant.
         Provides honest, empirical performance comparisons without fabricated metrics.
         Uses identical training and test splits across all five models.
         """
@@ -65,24 +62,19 @@ class TrainingService:
         c_metrics = {
             "model_name": "Classical KNN (Scikit-Learn)",
             "model_key": "classical",
-            "accuracy": round(float(accuracy_score(data["y_test"], c_preds)), 4),
-            "precision_macro": round(float(precision_score(data["y_test"], c_preds, average="macro", zero_division=0)), 4),
-            "recall_macro": round(float(recall_score(data["y_test"], c_preds, average="macro", zero_division=0)), 4),
-            "f1_macro": round(float(f1_score(data["y_test"], c_preds, average="macro", zero_division=0)), 4),
-            "precision_weighted": round(float(precision_score(data["y_test"], c_preds, average="weighted", zero_division=0)), 4),
-            "recall_weighted": round(float(recall_score(data["y_test"], c_preds, average="weighted", zero_division=0)), 4),
-            "f1_weighted": round(float(f1_score(data["y_test"], c_preds, average="weighted", zero_division=0)), 4),
+            **compute_classification_metrics(
+                data["y_test"], c_preds, class_labels=classes
+            ),
             "train_time_sec": c_train_time,
             "inference_time_sec": c_pred_time,
-            "confusion_matrix": confusion_matrix(data["y_test"], c_preds, labels=list(range(n_classes))).tolist(),
-            "classification_report": classification_report(data["y_test"], c_preds, target_names=classes, output_dict=True, zero_division=0),
+            "total_time_sec": round(c_train_time + c_pred_time, 4),
         }
 
         # ==========================================
         # 2. Evaluate All Quantum Feature Maps (PennyLane default.qubit)
         # ==========================================
-        # Always evaluate the 4 core feature maps (Z, ZZ, Pauli, Hybrid)
-        maps_to_evaluate = ["z", "zz", "pauli", "hybrid"]
+        # Always evaluate the named project and paper-aligned feature maps.
+        maps_to_evaluate = ["z", "zz", "pauli", "hybrid", "paper_hybrid"]
         primary_map = feature_map.lower().strip()
         if primary_map not in maps_to_evaluate:
             maps_to_evaluate.append(primary_map)
@@ -94,7 +86,7 @@ class TrainingService:
 
         for fmap in maps_to_evaluate:
             q_engine = QuantumSimilarityEngine(
-                feature_map=fmap,
+                feature_map_name=fmap,
                 n_wires=data["n_qubits"],
                 depth=1,
             )
@@ -154,18 +146,14 @@ class TrainingService:
             q_models[fmap] = {
                 "model_name": f"{fmap.upper()} Feature Map QKNN",
                 "model_key": fmap,
-                "accuracy": round(float(accuracy_score(data["y_test"], q_preds)), 4),
-                "precision_macro": round(float(precision_score(data["y_test"], q_preds, average="macro", zero_division=0)), 4),
-                "recall_macro": round(float(recall_score(data["y_test"], q_preds, average="macro", zero_division=0)), 4),
-                "f1_macro": round(float(f1_score(data["y_test"], q_preds, average="macro", zero_division=0)), 4),
-                "precision_weighted": round(float(precision_score(data["y_test"], q_preds, average="weighted", zero_division=0)), 4),
-                "recall_weighted": round(float(recall_score(data["y_test"], q_preds, average="weighted", zero_division=0)), 4),
-                "f1_weighted": round(float(f1_score(data["y_test"], q_preds, average="weighted", zero_division=0)), 4),
+                "feature_map": fmap,
+                "k": k_val,
+                **compute_classification_metrics(
+                    data["y_test"], q_preds, class_labels=classes
+                ),
                 "train_time_sec": q_train_time,
                 "inference_time_sec": q_pred_time,
                 "total_time_sec": round(q_train_time + q_pred_time, 4),
-                "confusion_matrix": confusion_matrix(data["y_test"], q_preds, labels=list(range(n_classes))).tolist(),
-                "classification_report": classification_report(data["y_test"], q_preds, target_names=classes, output_dict=True, zero_division=0),
                 "circuit_summary": all_circuits[fmap],
             }
 
@@ -283,6 +271,30 @@ class TrainingService:
             },
         ]
 
+        comparison_table.append({
+            "model_key": "paper_hybrid",
+            "model_name": "Paper-aligned Hybrid Feature Map QKNN",
+            "display_name": "Paper-aligned Hybrid Feature Map QKNN",
+            "feature_map": "paper_hybrid",
+            "paradigm": "Quantum",
+            "accuracy": q_models["paper_hybrid"]["accuracy"],
+            "precision": q_models["paper_hybrid"]["precision_macro"],
+            "precision_macro": q_models["paper_hybrid"]["precision_macro"],
+            "recall": q_models["paper_hybrid"]["recall_macro"],
+            "recall_macro": q_models["paper_hybrid"]["recall_macro"],
+            "f1_score": q_models["paper_hybrid"]["f1_macro"],
+            "f1_macro": q_models["paper_hybrid"]["f1_macro"],
+            "train_time_sec": q_models["paper_hybrid"]["train_time_sec"],
+            "inference_time_sec": q_models["paper_hybrid"]["inference_time_sec"],
+            "latency_sec": q_models["paper_hybrid"]["inference_time_sec"],
+            "total_time_sec": q_models["paper_hybrid"]["total_time_sec"],
+            "is_quantum": True,
+            "is_best_model": False,
+            "is_best_quantum": False,
+        })
+        for row in comparison_table:
+            row["metric_averaging"] = "macro"
+
         # Identify best overall model and best quantum model empirically
         best_overall_entry = max(comparison_table, key=lambda m: (m["accuracy"], m["f1_score"]))
         best_overall_model = best_overall_entry["model_name"]
@@ -315,18 +327,19 @@ class TrainingService:
         if delta_vs_z >= 0 and delta_vs_zz >= 0 and delta_vs_pauli >= 0:
             hybrid_insight = (
                 f"Hybrid Feature Map demonstrated superior or equal state space separability "
-                f"compared to individual maps (+{delta_vs_z*100:.1f}% vs Z, +{delta_vs_zz*100:.1f}% vs ZZ, +{delta_vs_pauli*100:.1f}% vs Pauli)."
+                f"compared to individual maps ({delta_vs_z*100:+.1f} percentage points vs Z, {delta_vs_zz*100:+.1f} vs ZZ, {delta_vs_pauli*100:+.1f} vs Pauli)."
             )
         else:
             hybrid_insight = (
                 f"Hybrid Feature Map attained {hybrid_m['accuracy']*100:.1f}% accuracy "
-                f"({delta_vs_z*100:+.1f}% vs Z, {delta_vs_zz*100:+.1f}% vs ZZ, {delta_vs_pauli*100:+.1f}% vs Pauli). "
+                f"({delta_vs_z*100:+.1f} percentage points vs Z, {delta_vs_zz*100:+.1f} vs ZZ, {delta_vs_pauli*100:+.1f} vs Pauli). "
                 f"Individual feature maps produced sharper or competitive localized margins for this dataset."
             )
 
         comparison = {
             "accuracy_delta": round(primary_q_metrics["accuracy"] - c_metrics["accuracy"], 4),
             "f1_delta": round(primary_q_metrics["f1_macro"] - c_metrics["f1_macro"], 4),
+            "f1_delta_metric": "macro F1; multiply by 100 for percentage points",
             "latency_ratio": round(primary_q_metrics["inference_time_sec"] / max(c_metrics["inference_time_sec"], 0.0001), 2),
             "higher_accuracy_model": "Quantum KNN" if primary_q_metrics["accuracy"] > c_metrics["accuracy"] else ("Classical KNN" if c_metrics["accuracy"] > primary_q_metrics["accuracy"] else "Tie"),
             "best_model": best_overall_model,
@@ -370,6 +383,16 @@ class TrainingService:
             "qubits_used": data["n_qubits"],
             "selected_features": data["selected_features"],
             "sampling_info": data.get("sampling_info"),
+            "evaluation_configuration": {
+                "metric_version": c_metrics["evaluation_metric_version"],
+                "averaging": c_metrics["evaluation_averaging"],
+                "split": "configured stratified train:test partition",
+                "test_size": data.get("test_size"),
+                "random_seed": data.get("random_state"),
+                "preprocessing_fit_scope": "training partition only",
+                "feature_maps_evaluated": maps_to_evaluate,
+                "fidelity_weighted_voting": weighted_voting,
+            },
             "classical_knn": c_metrics,
             "quantum_knn": primary_q_metrics,
             "all_quantum_models": q_models,
@@ -397,17 +420,22 @@ class TrainingService:
             "results": results_payload,
         }
 
-        # Automatically generate and persist official PDF research report immediately
-        try:
-            from backend.reports.pdf_generator import ReportGenerator
-            pdf_path = ReportGenerator.generate_pdf_report(dataset_id)
-            session["report_path"] = str(pdf_path)
-            results_payload["report_path"] = str(pdf_path)
-            results_payload["report_ready"] = True
-        except Exception as report_err:
-            session["report_path"] = None
-            results_payload["report_ready"] = False
-            results_payload["report_generation_warning"] = str(report_err)
+        # Report generation is opt-in so model tests cannot overwrite application
+        # artifacts.  The API's explicit report-download endpoint still generates
+        # a user-requested report in the application report directory.
+        session["report_path"] = None
+        results_payload["report_ready"] = False
+        if generate_report:
+            try:
+                from backend.reports.pdf_generator import ReportGenerator
+                pdf_path = ReportGenerator.generate_pdf_report(
+                    dataset_id, output_dir=report_output_dir
+                )
+                session["report_path"] = str(pdf_path)
+                results_payload["report_path"] = str(pdf_path)
+                results_payload["report_ready"] = True
+            except Exception as report_err:
+                results_payload["report_generation_warning"] = str(report_err)
 
         return results_payload
 

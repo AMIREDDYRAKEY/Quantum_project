@@ -5,10 +5,14 @@ Implements the Quantum State Inversion Overlap circuit from Figure 7 of the IEEE
 Transition probability P(|0...0>) yields the exact Quantum State Fidelity F.
 Quantum distance is computed as D_Q = 1 - F.
 """
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import pennylane as qml
-from backend.core.quantum_circuits import get_feature_map
+from backend.core.quantum_circuits import (
+    get_circuit_ascii as render_circuit_ascii,
+    get_circuit_metadata as circuit_metadata,
+    get_feature_map,
+)
 
 
 class QuantumSimilarityEngine:
@@ -23,6 +27,9 @@ class QuantumSimilarityEngine:
         self.n_wires = n_wires
         self.depth = depth
         self.feature_map_func = get_feature_map(self.feature_map_name)
+        # Compatibility aliases used by the former standalone quantum engine.
+        self.map_func = self.feature_map_func
+        self.wires = list(range(self.n_wires))
         self.dev = qml.device("default.qubit", wires=self.n_wires)
 
         # Build QNode for single pair inversion circuit (Fig. 7 in paper)
@@ -32,7 +39,7 @@ class QuantumSimilarityEngine:
 
     def _build_inversion_qnode(self):
         """Construct the inversion circuit QNode matching Figure 7."""
-        wires = list(range(self.n_wires))
+        wires = self.wires
         feature_map = self.feature_map_func
         depth = self.depth
 
@@ -49,7 +56,7 @@ class QuantumSimilarityEngine:
 
     def _build_state_qnode(self):
         """Construct statevector QNode for fast batch kernel computation."""
-        wires = list(range(self.n_wires))
+        wires = self.wires
         feature_map = self.feature_map_func
         depth = self.depth
 
@@ -89,6 +96,12 @@ class QuantumSimilarityEngine:
         fidelity = self.compute_pair_fidelity(x1, x2)
         return float(np.clip(1.0 - fidelity, 0.0, 1.0))
 
+    def get_quantum_state(self, x: np.ndarray) -> np.ndarray:
+        """Return a normalized statevector for compatibility and inspection."""
+        state = np.asarray(self._state_circuit(np.asarray(x, dtype=np.float64)), dtype=np.complex128)
+        norm = float(np.linalg.norm(state))
+        return state / norm if norm else state
+
     def compute_statevectors(self, X: np.ndarray) -> np.ndarray:
         """
         Compute normalized statevectors for all samples in X.
@@ -98,8 +111,27 @@ class QuantumSimilarityEngine:
         state_dim = 2 ** self.n_wires
         states = np.zeros((n_samples, state_dim), dtype=complex)
         for i in range(n_samples):
-            states[i] = self._state_circuit(X[i])
+            states[i] = self.get_quantum_state(X[i])
         return states
+
+    def get_circuit_ascii(self, sample_features: Optional[np.ndarray] = None) -> str:
+        """Return the canonical feature-map circuit drawing for this engine."""
+        return render_circuit_ascii(
+            self.feature_map_name,
+            n_qubits=self.n_wires,
+            features=sample_features,
+            depth=self.depth,
+        )
+
+    def get_circuit_metadata(self) -> Dict[str, Any]:
+        """Return canonical circuit telemetry plus the legacy CNOT alias."""
+        metadata = circuit_metadata(
+            self.feature_map_name,
+            n_qubits=self.n_wires,
+            depth=self.depth,
+        )
+        metadata["cnot_gates"] = metadata["entangling_gates"]
+        return metadata
 
     def compute_fidelity_matrix(
         self,

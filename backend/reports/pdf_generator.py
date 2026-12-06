@@ -98,7 +98,9 @@ def get_dataset_domain_context(filename: str, target_column: str, classes: List[
 
 class ReportGenerator:
     @staticmethod
-    def generate_pdf_report(dataset_id: str) -> Path:
+    def generate_pdf_report(
+        dataset_id: str, output_dir: Optional[Path] = None
+    ) -> Path:
         """
         Creates an exhaustive, publication-grade research PDF report featuring:
         1. Executive Metadata & Cleaned Dataset Profiling (with excluded columns & balance status)
@@ -133,7 +135,9 @@ class ReportGenerator:
             selected_features=trained_res.get("selected_features", [])
         )
 
-        pdf_path = REPORTS_DIR / f"{dataset_id}_quantum_knn_report.pdf"
+        destination = Path(output_dir) if output_dir is not None else REPORTS_DIR
+        destination.mkdir(parents=True, exist_ok=True)
+        pdf_path = destination / f"{dataset_id}_quantum_knn_report.pdf"
         doc = SimpleDocTemplate(
             str(pdf_path),
             pagesize=letter,

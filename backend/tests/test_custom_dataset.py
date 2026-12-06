@@ -263,7 +263,7 @@ def test_configurable_sampling_tiers_and_cache_invalidation():
         TrainingService.predict_single('crop_sampling_test', {'Nitrogen': 90, 'phosphorus': 42, 'potassium': 43})
 
 
-def test_pdf_report_with_crop_recommendation():
+def test_pdf_report_with_crop_recommendation(tmp_path):
     """Verifies PDF report builds cleanly for Crop recommendation dataset."""
     df_raw = pd.read_csv('Crop_recommendation.csv')
     DatasetService.store_dataset('crop_pdf_test', df_raw, 'Crop_recommendation.csv')
@@ -275,6 +275,6 @@ def test_pdf_report_with_crop_recommendation():
         random_state=42,
     )
     TrainingService.train_and_evaluate('crop_pdf_test', k=3, feature_map='hybrid')
-    pdf_path = ReportGenerator.generate_pdf_report('crop_pdf_test')
+    pdf_path = ReportGenerator.generate_pdf_report('crop_pdf_test', output_dir=tmp_path)
     assert os.path.exists(pdf_path)
     assert os.path.getsize(pdf_path) > 1000

@@ -7,14 +7,7 @@ Implements standard unweighted majority voting as baseline.
 import time
 from typing import Dict, Any, Optional, List
 import numpy as np
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    confusion_matrix,
-    classification_report,
-)
+from backend.core.evaluation import compute_classification_metrics
 from backend.core.quantum_similarity import QuantumSimilarityEngine
 
 
@@ -142,15 +135,11 @@ class QuantumKNNClassifier:
         self.fit(X_train, y_train)
         y_pred = self.predict(X_test)
 
-        acc = float(accuracy_score(y_test, y_pred))
-        prec = float(precision_score(y_test, y_pred, average="weighted", zero_division=0))
-        rec = float(recall_score(y_test, y_pred, average="weighted", zero_division=0))
-        f1 = float(f1_score(y_test, y_pred, average="weighted", zero_division=0))
-
-        cm = confusion_matrix(y_test, y_pred).tolist()
-        report = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
-
-        labels = class_labels or [str(c) for c in sorted(np.unique(y_test))]
+        metrics = compute_classification_metrics(
+            y_test,
+            y_pred,
+            class_labels=class_labels,
+        )
 
         return {
             "model_type": f"Quantum_KNN_{self.feature_map.upper()}",
@@ -158,13 +147,7 @@ class QuantumKNNClassifier:
             "k": self.n_neighbors,
             "n_wires": self.n_wires,
             "depth": self.depth,
-            "accuracy": round(acc, 4),
-            "precision": round(prec, 4),
-            "recall": round(rec, 4),
-            "f1_score": round(f1, 4),
-            "confusion_matrix": cm,
-            "class_labels": labels,
-            "classification_report": report,
+            **metrics,
             "training_time_ms": round(self.training_time_ms, 2),
             "inference_time_ms": round(self.inference_time_ms, 2),
             "y_true": y_test.tolist(),

@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
+import {
+  buildModelMetricChartData,
+  getDatasetBenchmarkResults,
+  resolveBenchmarkModelResult,
+} from '../utils/benchmarkResults';
 import MetricCard from '../components/MetricCard';
 import ConfusionMatrix from '../components/ConfusionMatrix';
 import {
@@ -34,8 +39,8 @@ export default function Dashboard({ activeDataset, setActivePage }) {
     setLoading(true);
     try {
       const res = await api.getLiveResults();
-      if (res.data?.data) {
-        setLiveResults(res.data.data);
+      if (res.data) {
+        setLiveResults(res.data);
       }
     } catch (err) {
       console.error('Failed to load benchmark results:', err);
@@ -44,45 +49,16 @@ export default function Dashboard({ activeDataset, setActivePage }) {
     }
   };
 
-  const currentDatasetResults = liveResults?.[activeDataset] || {};
-  const ahResults = currentDatasetResults?.adaptive_hybrid_qknn || {};
-  const classicalResults = currentDatasetResults?.classical_knn || {};
-  const hybridResults = currentDatasetResults?.hybrid_qknn || {};
+  const currentDatasetResults = getDatasetBenchmarkResults(liveResults, activeDataset);
+  const ahResults = resolveBenchmarkModelResult(currentDatasetResults, 'adaptive_hybrid_qknn') || {};
   const summary = currentDatasetResults?.summary_analysis || {};
 
   // Chart data comparing models on this dataset
-  const chartData = [
-    {
-      name: 'Classical KNN',
-      accuracy: (classicalResults?.accuracy || 0) * 100,
-      f1: (classicalResults?.f1_score || 0) * 100,
-    },
-    {
-      name: 'Z-QKNN',
-      accuracy: (currentDatasetResults?.z_qknn?.accuracy || 0) * 100,
-      f1: (currentDatasetResults?.z_qknn?.f1_score || 0) * 100,
-    },
-    {
-      name: 'ZZ-QKNN',
-      accuracy: (currentDatasetResults?.zz_qknn?.accuracy || 0) * 100,
-      f1: (currentDatasetResults?.zz_qknn?.f1_score || 0) * 100,
-    },
-    {
-      name: 'Pauli-QKNN',
-      accuracy: (currentDatasetResults?.pauli_qknn?.accuracy || 0) * 100,
-      f1: (currentDatasetResults?.pauli_qknn?.f1_score || 0) * 100,
-    },
-    {
-      name: 'Hybrid-QKNN',
-      accuracy: (hybridResults?.accuracy || 0) * 100,
-      f1: (hybridResults?.f1_score || 0) * 100,
-    },
-    {
-      name: 'Proposed AH-QKNN',
-      accuracy: (ahResults?.accuracy || 0) * 100,
-      f1: (ahResults?.f1_score || 0) * 100,
-    },
-  ];
+  const chartData = buildModelMetricChartData(currentDatasetResults).map((result) => ({
+    name: result.name,
+    accuracy: result.accuracy,
+    f1: result.f1,
+  }));
 
   return (
     <div className="space-y-6">
@@ -166,7 +142,7 @@ export default function Dashboard({ activeDataset, setActivePage }) {
               <h3 className="text-sm font-bold uppercase tracking-wider text-white">
                 Live Model Comparison &bull; {activeDataset.toUpperCase()}
               </h3>
-              <p className="text-xs text-slate-400">Accuracy & F1-Score across all 6 models</p>
+              <p className="text-xs text-slate-400">Accuracy & F1-Score across all available models</p>
             </div>
             <button
               onClick={() => setActivePage('comparison')}

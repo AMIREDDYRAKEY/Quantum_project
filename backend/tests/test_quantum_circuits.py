@@ -35,6 +35,10 @@ def test_circuit_properties_and_entanglement():
     assert hybrid_meta["has_entanglement"] is True
     assert hybrid_meta["total_gates"] > z_meta["total_gates"]
 
+    paper_hybrid_meta = get_circuit_metadata("paper_hybrid", n_qubits=4, depth=1)
+    assert paper_hybrid_meta["has_entanglement"] is True
+    assert paper_hybrid_meta["total_gates"] > hybrid_meta["total_gates"]
+
 
 def test_circuit_ascii_generation():
     ascii_circ = get_circuit_ascii("z", n_qubits=4)

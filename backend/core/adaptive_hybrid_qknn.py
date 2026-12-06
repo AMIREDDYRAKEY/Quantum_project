@@ -12,17 +12,11 @@ import time
 from typing import Dict, Any, Optional, List, Tuple
 import numpy as np
 from sklearn.model_selection import StratifiedKFold
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    confusion_matrix,
-    classification_report,
-)
+from sklearn.metrics import f1_score
 from backend.core.quantum_knn import QuantumKNNClassifier
 from backend.core.quantum_similarity import QuantumSimilarityEngine
 from backend.core.classical_knn import ClassicalKNNBaseline
+from backend.core.evaluation import compute_classification_metrics
 
 
 class AdaptiveHybridQKNN:
@@ -241,14 +235,11 @@ class AdaptiveHybridQKNN:
         self.fit(X_train, y_train)
         y_pred = self.predict(X_test)
 
-        acc = float(accuracy_score(y_test, y_pred))
-        prec = float(precision_score(y_test, y_pred, average="weighted", zero_division=0))
-        rec = float(recall_score(y_test, y_pred, average="weighted", zero_division=0))
-        f1 = float(f1_score(y_test, y_pred, average="weighted", zero_division=0))
-
-        cm = confusion_matrix(y_test, y_pred).tolist()
-        report = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
-        labels = class_labels or [str(c) for c in sorted(np.unique(y_test))]
+        metrics = compute_classification_metrics(
+            y_test,
+            y_pred,
+            class_labels=class_labels,
+        )
 
         return {
             "model_type": "Adaptive_Hybrid_QKNN (AH-QKNN)",
@@ -258,13 +249,7 @@ class AdaptiveHybridQKNN:
             "weighting_scheme": self.weighting_scheme,
             "n_wires": self.n_wires,
             "depth": self.depth,
-            "accuracy": round(acc, 4),
-            "precision": round(prec, 4),
-            "recall": round(rec, 4),
-            "f1_score": round(f1, 4),
-            "confusion_matrix": cm,
-            "class_labels": labels,
-            "classification_report": report,
+            **metrics,
             "cv_results": self.cv_results_,
             "tuning_log": self.tuning_log_,
             "training_time_ms": round(self.training_time_ms, 2),

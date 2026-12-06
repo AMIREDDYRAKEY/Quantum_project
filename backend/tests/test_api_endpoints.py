@@ -89,3 +89,16 @@ def test_predict_single_endpoint(client):
     data = res.get_json()
     assert "predicted_class" in data
     assert "predicted_label" in data
+
+
+def test_predict_single_rejects_wrong_feature_count(client):
+    res = client.post(
+        "/api/predict/single",
+        json={
+            "dataset": "iris",
+            "model_type": "classical_knn",
+            "features": [5.1, 3.5, 1.4],
+        },
+    )
+    assert res.status_code == 400
+    assert "Expected 4 input features" in res.get_json()["message"]

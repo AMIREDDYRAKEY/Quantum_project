@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import {
+  buildBenchmarkChartData,
+  getCircuitAscii,
+  getDatasetDisplayName,
+  getPredictionClassLabel,
+} from '../utils/predictionPresentation';
+import {
   PlayCircle,
   Cpu,
   CheckCircle2,
@@ -59,6 +65,9 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
   const [quantumResult, setQuantumResult] = useState(null);
   const [classicalResult, setClassicalResult] = useState(null);
   const [circuitAscii, setCircuitAscii] = useState('');
+  const [benchmarkResults, setBenchmarkResults] = useState(null);
+  const [benchmarkLoading, setBenchmarkLoading] = useState(true);
+  const [benchmarkError, setBenchmarkError] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -68,6 +77,44 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
 
   useEffect(() => {
     loadDataset();
+  }, [dataset]);
+
+  useEffect(() => {
+    let isCurrentRequest = true;
+
+    const loadBenchmarks = async () => {
+      setBenchmarkLoading(true);
+      setBenchmarkError('');
+      setBenchmarkResults(null);
+
+      try {
+        const res = await api.getLiveResults();
+        const results = res.data?.data?.[dataset];
+
+        if (!results || typeof results !== 'object') {
+          throw new Error(`No live benchmark results were returned for ${dataset}.`);
+        }
+
+        if (isCurrentRequest) {
+          setBenchmarkResults(results);
+        }
+      } catch (err) {
+        console.error('Benchmark results load error:', err);
+        if (isCurrentRequest) {
+          setBenchmarkError('Live benchmark metrics are unavailable. Run a benchmark and try again.');
+        }
+      } finally {
+        if (isCurrentRequest) {
+          setBenchmarkLoading(false);
+        }
+      }
+    };
+
+    loadBenchmarks();
+
+    return () => {
+      isCurrentRequest = false;
+    };
   }, [dataset]);
 
   const loadDataset = async () => {
@@ -134,9 +181,7 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
 
       setQuantumResult(qRes.data);
       setClassicalResult(cRes.data);
-      if (circuitRes.data?.circuit?.ascii) {
-        setCircuitAscii(circuitRes.data.circuit.ascii);
-      }
+      setCircuitAscii(getCircuitAscii(circuitRes.data));
     } catch (err) {
       console.error('Classification error:', err);
       setErrorMsg('Failed to run classification. Please verify backend connectivity.');
@@ -172,12 +217,14 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
     reader.readAsText(file);
   };
 
-  const comparisonChartData = [
-    { name: 'Classical KNN', accuracy: 93.3, f1: 93.3 },
-    { name: 'Quantum KNN (Z)', accuracy: 93.3, f1: 93.3 },
-    { name: 'Quantum KNN (Hybrid)', accuracy: 80.0, f1: 80.4 },
-    { name: 'Proposed AH-QKNN', accuracy: 90.0, f1: 90.0 },
-  ];
+  const comparisonChartData = buildBenchmarkChartData(benchmarkResults);
+  const quantumNeighbors = Array.isArray(quantumResult?.neighbors)
+    ? quantumResult.neighbors
+    : [];
+  const totalNeighborFidelity = quantumNeighbors.reduce(
+    (total, neighbor) => total + (neighbor.fidelity || 0),
+    0,
+  );
 
   return (
     <div className="space-y-6">
@@ -478,8 +525,8 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
                 <div>
                   <span className="text-slate-400 block text-[11px]">Quantum Distance:</span>
                   <strong className="text-emerald-400 font-mono">
-                    {quantumResult.neighbors?.[0]?.quantum_distance !== undefined
-                      ? `${quantumResult.neighbors[0].quantum_distance.toFixed(4)} (1 - F)`
+                    {quantumNeighbors[0]?.quantum_distance !== undefined
+                      ? `${quantumNeighbors[0].quantum_distance.toFixed(4)} (1 - F)`
                       : 'Fidelity Overlap'}
                   </strong>
                 </div>
@@ -547,12 +594,12 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {quantumResult.neighbors?.map((n) => (
+                  {quantumNeighbors.map((n) => (
                     <tr key={n.rank} className="hover:bg-slate-850/50">
                       <td className="py-3 px-3 font-bold text-cyan-400">#{n.rank}</td>
                       <td className="py-3 px-3 text-slate-300">Index {n.train_index}</td>
                       <td className="py-3 px-3 font-sans font-bold capitalize text-white">
-                        {summary.class_labels[n.label] || `Class ${n.label}`}
+                        {getPredictionClassLabel(summary, n.label)}
                       </td>
                       <td className="py-3 px-3 font-bold text-emerald-400">
                         {n.fidelity !== undefined ? `${(n.fidelity * 100).toFixed(2)}%` : '--'}
@@ -561,7 +608,9 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
                         {n.quantum_distance !== undefined ? n.quantum_distance.toFixed(4) : '--'}
                       </td>
                       <td className="py-3 px-3 text-indigo-300">
-                        {n.fidelity ? `${((n.fidelity / quantumResult.neighbors.reduce((a, b) => a + (b.fidelity || 0), 0)) * 100).toFixed(1)}% weight` : 'Uniform'}
+                        {n.fidelity && totalNeighborFidelity > 0
+                          ? `${((n.fidelity / totalNeighborFidelity) * 100).toFixed(1)}% weight`
+                          : 'Uniform'}
                       </td>
                     </tr>
                   ))}
@@ -599,26 +648,41 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 backdrop-blur-md">
             <h4 className="text-sm font-bold uppercase tracking-wider text-slate-200 mb-1 flex items-center gap-2">
               <BarChart2 className="h-4 w-4 text-cyan-400" />
-              Model Accuracy Benchmark Comparison (Iris Dataset)
+              Model Accuracy Benchmark Comparison ({getDatasetDisplayName(dataset)} Dataset)
             </h4>
             <p className="text-xs text-slate-400 mb-4">
-              Comparison between Classical KNN and Quantum KNN implementations:
+              Recorded metrics from the live benchmark for the selected dataset.
             </p>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={comparisonChartData}>
-                  <XAxis dataKey="name" stroke="#94A3B8" fontSize={11} />
-                  <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={11} unit="%" />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#020617', borderColor: '#1E293B', borderRadius: '0.75rem' }}
-                    formatter={(val) => [`${val}%`, '']}
-                  />
-                  <Legend />
-                  <Bar dataKey="accuracy" name="Accuracy (%)" fill="#06B6D4" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="f1" name="F1-Score (%)" fill="#6366F1" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {benchmarkLoading ? (
+              <div className="flex h-64 items-center justify-center text-xs text-slate-400">
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin text-cyan-400" />
+                Loading recorded benchmark metrics…
+              </div>
+            ) : benchmarkError ? (
+              <div className="flex h-64 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 text-center text-xs text-amber-200">
+                {benchmarkError}
+              </div>
+            ) : comparisonChartData.length === 0 ? (
+              <div className="flex h-64 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/60 px-4 text-center text-xs text-slate-400">
+                No complete live benchmark metrics are available for this dataset.
+              </div>
+            ) : (
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={comparisonChartData}>
+                    <XAxis dataKey="name" stroke="#94A3B8" fontSize={11} />
+                    <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={11} unit="%" />
+                    <Tooltip
+                      contentStyle={{ backgroundColor: '#020617', borderColor: '#1E293B', borderRadius: '0.75rem' }}
+                      formatter={(val) => [`${Number(val).toFixed(1)}%`, '']}
+                    />
+                    <Legend />
+                    <Bar dataKey="accuracy" name="Accuracy (%)" fill="#06B6D4" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="f1" name="F1-Score (%)" fill="#6366F1" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
         </div>
       )}

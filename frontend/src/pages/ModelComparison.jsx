@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
+import {
+  buildModelMetricChartData,
+  COMPARISON_MODEL_IDS,
+  extractBenchmarkDatasets,
+  getBenchmarkMetric,
+  getBenchmarkModelDefinition,
+  getDatasetBenchmarkResults,
+  resolveBenchmarkModelResult,
+} from '../utils/benchmarkResults';
 import { GitCompare, Download, Play, RefreshCw, Sparkles, CheckCircle2 } from 'lucide-react';
 import {
   BarChart,
@@ -27,7 +36,7 @@ export default function ModelComparison({ activeDataset }) {
         api.getLiveResults(),
         api.getPaperResults(),
       ]);
-      if (liveRes.data?.data) setLiveData(liveRes.data.data);
+      if (liveRes.data) setLiveData(liveRes.data);
       if (paperRes.data?.data) setPaperData(paperRes.data.data);
     } catch (err) {
       console.error('Comparison load error:', err);
@@ -36,37 +45,29 @@ export default function ModelComparison({ activeDataset }) {
     }
   };
 
-  const currentLive = liveData?.[activeDataset] || {};
+  const currentLive = getDatasetBenchmarkResults(liveData, activeDataset);
   const currentPaper = paperData?.table_iii_results?.[activeDataset] || {};
 
-  const modelsList = [
-    { key: 'classical_knn', label: 'Classical KNN', category: 'Classical Baseline' },
-    { key: 'z_qknn', label: 'Z-QKNN', paperKey: 'Z', category: 'Paper Baseline' },
-    { key: 'zz_qknn', label: 'ZZ-QKNN', paperKey: 'ZZ', category: 'Paper Baseline' },
-    { key: 'pauli_qknn', label: 'Pauli-QKNN', paperKey: 'Pauli', category: 'Paper Baseline' },
-    { key: 'hybrid_qknn', label: 'Hybrid-QKNN', paperKey: 'Combined', category: 'Paper Baseline' },
-    { key: 'adaptive_hybrid_qknn', label: 'Adaptive Hybrid QKNN', category: 'Proposed Enhanced' },
-  ];
+  const modelsList = COMPARISON_MODEL_IDS
+    .map(getBenchmarkModelDefinition)
+    .filter(Boolean);
 
-  const chartData = modelsList.map((m) => {
-    const res = currentLive[m.key] || {};
-    return {
-      name: m.label,
-      Accuracy: (res.accuracy || 0) * 100,
-      Precision: (res.precision || 0) * 100,
-      Recall: (res.recall || 0) * 100,
-      F1: (res.f1_score || 0) * 100,
-    };
-  });
+  const chartData = buildModelMetricChartData(currentLive, COMPARISON_MODEL_IDS).map((result) => ({
+    name: result.name,
+    Accuracy: result.accuracy,
+    Precision: result.precision,
+    Recall: result.recall,
+    F1: result.f1,
+  }));
 
   const exportCSV = () => {
     let csv = 'Dataset,Model,Accuracy,Precision,Recall,F1_Score\n';
     if (liveData) {
-      Object.entries(liveData).forEach(([ds, res]) => {
+      Object.entries(extractBenchmarkDatasets(liveData)).forEach(([ds, res]) => {
         modelsList.forEach((m) => {
-          const mod = res[m.key];
+          const mod = resolveBenchmarkModelResult(res, m.id);
           if (mod) {
-            csv += `${ds},${m.label},${mod.accuracy},${mod.precision},${mod.recall},${mod.f1_score}\n`;
+            csv += `${ds},${m.label},${getBenchmarkMetric(mod, 'accuracy')},${getBenchmarkMetric(mod, 'precision')},${getBenchmarkMetric(mod, 'recall')},${getBenchmarkMetric(mod, 'f1')}\n`;
           }
         });
       });
@@ -80,7 +81,7 @@ export default function ModelComparison({ activeDataset }) {
   };
 
   const exportJSON = () => {
-    const blob = new Blob([JSON.stringify(liveData, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(extractBenchmarkDatasets(liveData), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -162,12 +163,16 @@ export default function ModelComparison({ activeDataset }) {
             </thead>
             <tbody className="divide-y divide-slate-800">
               {modelsList.map((m) => {
-                const live = currentLive[m.key] || {};
+                const live = resolveBenchmarkModelResult(currentLive, m.id) || {};
                 const paper = m.paperKey ? currentPaper[m.paperKey] : null;
-                const isProposed = m.key === 'adaptive_hybrid_qknn';
+                const isProposed = m.id === 'adaptive_hybrid_qknn';
+                const accuracy = getBenchmarkMetric(live, 'accuracy');
+                const precision = getBenchmarkMetric(live, 'precision');
+                const recall = getBenchmarkMetric(live, 'recall');
+                const f1 = getBenchmarkMetric(live, 'f1');
                 return (
                   <tr
-                    key={m.key}
+                    key={m.id}
                     className={`hover:bg-slate-800/40 ${
                       isProposed ? 'bg-cyan-500/10 font-bold text-white' : 'text-slate-300'
                     }`}
@@ -177,10 +182,10 @@ export default function ModelComparison({ activeDataset }) {
                       {m.label}
                     </td>
                     <td className="p-3 font-sans text-slate-400 text-[11px]">{m.category}</td>
-                    <td className="p-3 font-bold text-cyan-400">{live.accuracy ? (live.accuracy * 100).toFixed(1) + '%' : '--'}</td>
-                    <td className="p-3">{live.precision ? (live.precision * 100).toFixed(1) + '%' : '--'}</td>
-                    <td className="p-3">{live.recall ? (live.recall * 100).toFixed(1) + '%' : '--'}</td>
-                    <td className="p-3 font-bold text-indigo-400">{live.f1_score ? (live.f1_score * 100).toFixed(1) + '%' : '--'}</td>
+                    <td className="p-3 font-bold text-cyan-400">{accuracy !== null ? (accuracy * 100).toFixed(1) + '%' : '--'}</td>
+                    <td className="p-3">{precision !== null ? (precision * 100).toFixed(1) + '%' : '--'}</td>
+                    <td className="p-3">{recall !== null ? (recall * 100).toFixed(1) + '%' : '--'}</td>
+                    <td className="p-3 font-bold text-indigo-400">{f1 !== null ? (f1 * 100).toFixed(1) + '%' : '--'}</td>
                     <td className="p-3 text-slate-400">{paper ? (paper.accuracy * 100).toFixed(1) + '%' : 'N/A'}</td>
                     <td className="p-3 text-slate-400">{paper ? (paper.f1_score * 100).toFixed(1) + '%' : 'N/A'}</td>
                   </tr>

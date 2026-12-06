@@ -41,3 +41,16 @@ def test_fidelity_bounded_in_unit_interval():
     assert np.all(dists >= 0.0) and np.all(dists <= 1.0)
     # Diagonal should be ~1.0
     assert np.allclose(np.diag(fids), 1.0, atol=1e-5)
+
+
+def test_paper_hybrid_is_normalized_and_matches_inversion_fidelity():
+    engine = QuantumSimilarityEngine(feature_map_name="paper_hybrid", n_wires=4)
+    x1 = np.array([0.2, -0.5, 0.7, 1.1])
+    x2 = np.array([-0.1, 0.4, 0.3, -0.8])
+
+    state = engine.get_quantum_state(x1)
+    assert np.isclose(np.vdot(state, state), 1.0, atol=1e-10)
+
+    inversion_fidelity = engine.compute_pair_fidelity(x1, x2, use_inversion_circuit=True)
+    statevector_fidelity = engine.compute_pair_fidelity(x1, x2, use_inversion_circuit=False)
+    assert np.isclose(inversion_fidelity, statevector_fidelity, atol=1e-10)

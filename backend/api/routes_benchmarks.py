@@ -32,6 +32,15 @@ def get_live_results():
             return jsonify({"status": "error", "message": "Live results not generated yet"}), 404
         with open(path, "r") as f:
             data = json.load(f)
+        # Canonical-v2 artifacts retain metadata beside their dataset results.
+        # Preserve the established API response shape so older frontend callers
+        # still receive ``data.iris`` while exposing the provenance separately.
+        if isinstance(data, dict) and "datasets" in data:
+            return jsonify({
+                "status": "success",
+                "data": data["datasets"],
+                "metadata": data.get("artifact_metadata", {}),
+            })
         return jsonify({"status": "success", "data": data})
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500

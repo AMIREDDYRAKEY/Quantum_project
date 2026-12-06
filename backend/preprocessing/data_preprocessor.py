@@ -296,6 +296,8 @@ class DataPreprocessor:
             "selector": selector_model,
             "scale_method": scale_method,
             "feature_selection_method": feature_selection_method,
+            "test_size": test_size,
+            "random_state": random_state,
             "original_features": original_feature_names,
             "selected_features": selected_feature_names,
             "feature_medians": feature_medians,
