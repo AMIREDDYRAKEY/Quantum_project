@@ -55,12 +55,12 @@ export default function CustomDatasetStudio() {
 
   // Training Form State
   const [k, setK] = useState(3);
-  const [featureMap, setFeatureMap] = useState('hybrid');
+  const [featureMap, setFeatureMap] = useState('adaptive');
   const [weightedVoting, setWeightedVoting] = useState(true);
 
   // Model Selection for Visualization & Prediction
-  const [selectedDetailModel, setSelectedDetailModel] = useState('hybrid');
-  const [selectedPredictionModel, setSelectedPredictionModel] = useState('hybrid');
+  const [selectedDetailModel, setSelectedDetailModel] = useState('adaptive');
+  const [selectedPredictionModel, setSelectedPredictionModel] = useState('adaptive');
 
   // Prediction State
   const [manualFeatures, setManualFeatures] = useState({});
@@ -233,7 +233,7 @@ export default function CustomDatasetStudio() {
   // STEP 5: PREDICT
   // ==========================================
   const handlePredict = async (chosenModel) => {
-    const modelToUse = chosenModel || selectedPredictionModel || 'hybrid';
+    const modelToUse = chosenModel || selectedPredictionModel || 'adaptive';
     setLoading(true);
     setErrorMsg('');
     try {
@@ -1127,7 +1127,7 @@ export default function CustomDatasetStudio() {
                     <option value="1000">Extended Experiment: 1,000 records (800 train / 200 test)</option>
                     <option value="full">Full Dataset: All {overview?.total_rows?.toLocaleString() || '--'} records</option>
                   </select>
-                  <span className="text-[10px] text-slate-500 mt-1 block">Stratified 80:20 split applied identically to all 5 models</span>
+                  <span className="text-[10px] text-slate-500 mt-1 block">Stratified split applied identically across all evaluated models</span>
                 </div>
               </div>
 
@@ -1269,9 +1269,9 @@ export default function CustomDatasetStudio() {
               <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 font-mono">
                 Training Preprocessed Configuration
               </span>
-              <h3 className="text-lg font-black text-white mt-1">Execute 5-Model Research Benchmark</h3>
+              <h3 className="text-lg font-black text-white mt-1">Execute Multi-Model Research Benchmark</h3>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                In accordance with quantum research standards, clicking Train evaluates <strong>Classical KNN</strong> alongside all four quantum feature maps (<strong>Z, ZZ, Pauli, Hybrid</strong>) concurrently on identical stratified splits. The primary feature map selected below serves as the highlighted ansatz for circuit inspection.
+                In accordance with quantum research standards, clicking Train evaluates <strong>Classical KNN</strong> alongside all quantum feature maps (<strong>Z, ZZ, Pauli, Hybrid, Paper-aligned Hybrid</strong>) and our proposed <strong>Adaptive Hybrid QKNN (AH-QKNN)</strong> concurrently on identical stratified splits.
               </p>
             </div>
 
@@ -1300,6 +1300,7 @@ export default function CustomDatasetStudio() {
                   onChange={(e) => setFeatureMap(e.target.value)}
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs font-bold text-white focus:outline-none"
                 >
+                  <option value="adaptive">Adaptive Hybrid QKNN (LOOCV Auto-Map &amp; Bandwidth)</option>
                   <option value="hybrid">Hybrid Feature Map (Z + ZZ + Pauli)</option>
                   <option value="pauli">Pauli Feature Map (RX, RY, RZ)</option>
                   <option value="zz">ZZ Feature Map (CNOT Entanglement)</option>
@@ -1374,12 +1375,12 @@ export default function CustomDatasetStudio() {
                 {loading ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    <span>Simulating Quantum States across Z, ZZ, Pauli &amp; Hybrid Maps...</span>
+                    <span>Simulating Quantum States &amp; Optimizing AH-QKNN...</span>
                   </>
                 ) : (
                   <>
                     <Cpu className="h-4 w-4" />
-                    <span>Train Classical KNN &amp; 4 Quantum Feature Maps</span>
+                    <span>Train Classical KNN, Quantum Maps &amp; AH-QKNN</span>
                   </>
                 )}
               </button>
@@ -1517,7 +1518,7 @@ export default function CustomDatasetStudio() {
                     <Cpu className="h-3.5 w-3.5" /> Quantum KNN (PennyLane)
                   </span>
                   <span className="text-xs font-mono text-emerald-400 font-bold">
-                    {results.qubits_used} Qubits &bull; {results.feature_map.toUpperCase()} Map
+                    {results.qubits_used} Qubits &bull; {results.feature_map === 'adaptive' ? `Adaptive (${(results.quantum_knn?.feature_map || 'hybrid').toUpperCase()}, k=${results.quantum_knn?.k})` : `${results.feature_map.toUpperCase()} Map`}
                   </span>
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-4">
@@ -1579,7 +1580,7 @@ export default function CustomDatasetStudio() {
                 <div className="flex items-center gap-2">
                   <GitCompare className="h-4 w-4 text-cyan-400" />
                   <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-                    5-Model Research Benchmark Matrix (Quantum Feature Maps vs. Classical Baseline)
+                    Quantum vs. Classical Research Benchmark Matrix
                   </h3>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
@@ -1744,7 +1745,7 @@ export default function CustomDatasetStudio() {
             {/* Performance Comparison Bar Chart */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-200 mb-3">
-                5-Model Empirical Accuracy &amp; Macro F1-Score Benchmark
+                Multi-Model Empirical Accuracy &amp; Macro F1-Score Benchmark
               </h3>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -1753,7 +1754,12 @@ export default function CustomDatasetStudio() {
                       { display_name: 'Classical KNN', accuracy: results.classical_knn.accuracy, f1_macro: results.classical_knn.f1_macro },
                       { display_name: 'Quantum KNN', accuracy: results.quantum_knn.accuracy, f1_macro: results.quantum_knn.f1_macro },
                     ]).map((m) => ({
-                      name: (m.display_name || m.model_name || 'Model').replace(' Feature Map', '').replace(' QKNN', '').replace(' (Scikit-Learn)', ''),
+                      name: (m.display_name || m.model_name || 'Model')
+                        .replace('Adaptive Hybrid QKNN (AH-QKNN)', 'AH-QKNN')
+                        .replace('Paper-aligned Hybrid Feature Map QKNN', 'Paper Hybrid')
+                        .replace(' Feature Map', '')
+                        .replace(' QKNN', '')
+                        .replace(' (Scikit-Learn)', ''),
                       Accuracy: +((Number(m.accuracy) || 0) * 100).toFixed(1),
                       'Macro F1': +((Number(m.f1_macro ?? m.f1_score) || 0) * 100).toFixed(1),
                     }))}
@@ -1774,12 +1780,14 @@ export default function CustomDatasetStudio() {
 
             {/* Interactive Model Deep-Dive & Circuit Inspection Tabs */}
             {(() => {
-              const activeModelKey = (selectedDetailModel || 'hybrid').toLowerCase();
+              const activeModelKey = (selectedDetailModel || 'adaptive').toLowerCase();
               let activeModelData = null;
               if (activeModelKey === 'classical' || activeModelKey.includes('classical')) {
                 activeModelData = results.classical_knn;
               } else if (results.all_quantum_models?.[activeModelKey]) {
                 activeModelData = results.all_quantum_models[activeModelKey];
+              } else if (results.all_quantum_models?.['adaptive']) {
+                activeModelData = results.all_quantum_models['adaptive'];
               } else if (results.all_quantum_models?.['hybrid']) {
                 activeModelData = results.all_quantum_models['hybrid'];
               } else {
@@ -1800,6 +1808,7 @@ export default function CustomDatasetStudio() {
                     </div>
                     <div className="flex flex-wrap gap-1.5 text-xs">
                       {[
+                        { id: 'adaptive', label: 'Adaptive QKNN' },
                         { id: 'hybrid', label: 'Hybrid QKNN' },
                         { id: 'pauli', label: 'Pauli QKNN' },
                         { id: 'zz', label: 'ZZ QKNN' },
@@ -1892,7 +1901,9 @@ export default function CustomDatasetStudio() {
                   <CheckCircle2 className="h-4 w-4" /> Descriptive Evaluation Narrative: How this Dataset was Analyzed
                 </h4>
                 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${accuracyDelta >= 0 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
-                  {higherModel} Leads ({accuracyDelta >= 0 ? `+${accuracyDelta.toFixed(1)}%` : `${accuracyDelta.toFixed(1)}%`})
+                  {higherModel.includes('Tie')
+                    ? higherModel
+                    : `${higherModel} Leads (${accuracyDelta >= 0 ? `+${accuracyDelta.toFixed(1)}%` : `${accuracyDelta.toFixed(1)}%`})`}
                 </span>
               </div>
 
@@ -1907,7 +1918,7 @@ export default function CustomDatasetStudio() {
                 <p>
                   <strong>Why Quantum KNN Formed These Boundaries:</strong> By transforming continuous features into rotation angles 
                   <code className="text-cyan-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-800 font-mono">θ = 2·arctan(x)</code> and applying 
-                  the <strong className="text-white">{results.feature_map.toUpperCase()}</strong> feature map, the quantum circuit constructs a 
+                  the <strong className="text-white">{results.feature_map === 'adaptive' ? `Adaptive Hybrid (${(results.quantum_knn?.feature_map || 'hybrid').toUpperCase()}, k=${results.quantum_knn?.k})` : results.feature_map.toUpperCase()}</strong> feature map, the quantum circuit constructs a 
                   multi-qubit entangled state vector in a <strong className="text-cyan-300">{results.qubits_used}-qubit Hilbert space (2^{results.qubits_used} = {2**results.qubits_used} dimensions)</strong>. 
                   Nearest neighbors were identified not by standard Euclidean distance, but via quantum state overlap fidelity 
                   <code className="text-indigo-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-800 font-mono">F = |⟨ψ|φ⟩|²</code>. 
@@ -1974,9 +1985,10 @@ export default function CustomDatasetStudio() {
                 <span className="text-xs font-bold text-slate-200">Select Inference Model Architecture</span>
                 <span className="text-[10px] text-cyan-400 font-mono">Instant live inference &bull; Statevectors cached in session</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1">
                 {[
-                  { id: 'hybrid', label: 'Hybrid QKNN', badge: 'Optimal Map', icon: Sparkles },
+                  { id: 'adaptive', label: 'Adaptive QKNN', badge: 'CV-Optimized', icon: Sparkles },
+                  { id: 'hybrid', label: 'Hybrid QKNN', badge: 'Z+ZZ+Pauli', icon: Sparkles },
                   { id: 'pauli', label: 'Pauli QKNN', badge: '3-Axis Rot', icon: Cpu },
                   { id: 'zz', label: 'ZZ QKNN', badge: 'Entangled', icon: Cpu },
                   { id: 'z', label: 'Z QKNN', badge: 'Product State', icon: Cpu },
@@ -2272,7 +2284,7 @@ export default function CustomDatasetStudio() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
                   <GitCompare className="h-4 w-4 text-cyan-400" />
-                  <span>3. Empirical Benchmark: 5-Model Comparative Evaluation</span>
+                  <span>3. Empirical Benchmark: Multi-Model Comparative Evaluation</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   {results.best_model && (

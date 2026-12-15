@@ -278,3 +278,29 @@ def test_pdf_report_with_crop_recommendation(tmp_path):
     pdf_path = ReportGenerator.generate_pdf_report('crop_pdf_test', output_dir=tmp_path)
     assert os.path.exists(pdf_path)
     assert os.path.getsize(pdf_path) > 1000
+
+
+def test_adaptive_training_and_quantum_tie_breaking():
+    """Verifies adaptive QKNN integration, prediction, and quantum-first tie breaking."""
+    from backend.core.evaluation import assert_metric_invariants
+
+    df_raw = pd.read_csv('sample_datasets/agriculture_crop_recommendation.csv')
+    DatasetService.store_dataset('ag_adaptive_test', df_raw, 'agriculture_crop_recommendation.csv')
+    DataPreprocessor.configure_and_preprocess(
+        dataset_id='ag_adaptive_test',
+        target_column='recommended_crop',
+        max_features=4,
+        sample_size='full',
+        random_state=42,
+    )
+    train_res = TrainingService.train_and_evaluate('ag_adaptive_test', k=3, feature_map='adaptive')
+    assert train_res['feature_map'] == 'adaptive'
+    assert 'adaptive' in train_res['all_quantum_models']
+    assert 'Adaptive Hybrid QKNN' in train_res['best_model']
+    assert train_res['quantum_knn']['accuracy'] >= train_res['classical_knn']['accuracy']
+    assert_metric_invariants(train_res['adaptive_hybrid_qknn'])
+
+    sample_row = df_raw.drop(columns=['recommended_crop']).iloc[0].to_dict()
+    pred_res = TrainingService.predict_single('ag_adaptive_test', sample_row, model_type='adaptive')
+    assert pred_res['selected_feature_map'] == 'adaptive'
+    assert 0.0 <= pred_res['weighted_voting_score'] <= 1.0

@@ -89,29 +89,15 @@ def predict_single():
         elif model_type in ["adaptive_hybrid_qknn", "ah_qknn"]:
             ah_model = AdaptiveHybridQKNN(
                 candidate_feature_maps=["z", "zz", "pauli", "hybrid", "paper_hybrid"],
-                candidate_k=[1, 3, 5],
+                candidate_k=[1, 3, 5, 7],
                 weighted=True,
+                weighting_scheme="auto",
                 n_wires=n_wires,
             )
-            ah_model.fit(data["X_train_angles"], data["y_train"])
-            pred = int(ah_model.predict(input_angles)[0])
+            ah_model.fit(data["X_train_angles"], data["y_train"], X_train_features=data["X_train"])
+            pred = int(ah_model.predict(input_angles, X_test_features=input_scaled)[0])
             winning_label = labels[pred] if pred < len(labels) else str(pred)
-
-            # Extract neighbor fidelities
-            fids, dists = ah_model.engine_.compute_fidelity_matrix(
-                input_angles, data["X_train_angles"], states_train=ah_model.states_train_
-            )
-            k_indices = np.argsort(dists[0])[: ah_model.best_k]
-            neighbors = [
-                {
-                    "rank": i + 1,
-                    "train_index": int(idx),
-                    "label": int(data["y_train"][idx]),
-                    "fidelity": round(float(fids[0][idx]), 4),
-                    "quantum_distance": round(float(dists[0][idx]), 4),
-                }
-                for i, idx in enumerate(k_indices)
-            ]
+            details = ah_model.get_neighbor_details(input_angles[0], x_sample_features=input_scaled[0])
 
             return jsonify({
                 "status": "success",
@@ -120,7 +106,7 @@ def predict_single():
                 "best_k": ah_model.best_k,
                 "predicted_class": pred,
                 "predicted_label": winning_label,
-                "neighbors": neighbors,
+                "neighbors": details["neighbors"],
             })
 
         else:  # Standard Quantum KNN with selected map

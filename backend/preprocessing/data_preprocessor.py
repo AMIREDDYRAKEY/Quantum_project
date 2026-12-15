@@ -1,8 +1,9 @@
 """
 Comprehensive Tabular Preprocessing Pipeline
-Leakage-free scaling, categorical encoding, feature selection, and quantum angle mapping.
-Includes configurable stratified sampling (Quick Preview, Standard, Extended, Full),
-per-class train/test breakdown, and cache invalidation.
+Zero-leakage train-split-first preprocessing: imputation, categorical encoding,
+constant feature pruning, scaling, dimensionality reduction, class imbalance analysis,
+and quantum angle mapping. Handles numerical, categorical, small, large, balanced,
+imbalanced, binary, and multiclass datasets uniformly.
 """
 from typing import Dict, Any, List, Tuple, Optional, Union
 import numpy as np
@@ -12,6 +13,125 @@ from sklearn.preprocessing import StandardScaler, MinMaxScaler, LabelEncoder
 from sklearn.feature_selection import SelectKBest, f_classif, mutual_info_classif
 from sklearn.decomposition import PCA
 from backend.services.dataset_service import DatasetService
+
+
+def _safe_split(
+    X: pd.DataFrame,
+    y: np.ndarray,
+    test_size: Optional[float] = None,
+    train_size: Optional[int] = None,
+    random_state: int = 42,
+    warnings_list: Optional[List[str]] = None,
+    label: str = "train-test split",
+) -> Tuple[pd.DataFrame, pd.DataFrame, np.ndarray, np.ndarray, bool]:
+    """Perform stratified split when valid, gracefully handling rare classes or tiny datasets."""
+    n_samples = len(y)
+    _, counts = np.unique(y, return_counts=True)
+    n_classes = len(counts)
+    min_class_count = int(np.min(counts)) if len(counts) > 0 else 0
+
+    if train_size is not None:
+        eff_train = min(max(1, int(train_size)), n_samples - 1)
+        eff_test = n_samples - eff_train
+        can_stratify = min_class_count >= 2 and eff_train >= n_classes and eff_test >= n_classes
+        split_kwargs = {"train_size": eff_train}
+    else:
+        eff_ratio = float(test_size if test_size is not None else 0.20)
+        eff_test_count = int(np.ceil(n_samples * eff_ratio))
+        if eff_test_count >= n_samples:
+            eff_test_count = max(1, n_samples // 2)
+        eff_train_count = n_samples - eff_test_count
+        can_stratify = min_class_count >= 2 and eff_test_count >= n_classes and eff_train_count >= n_classes
+        split_kwargs = {"test_size": eff_test_count}
+
+    if can_stratify:
+        X_tr, X_te, y_tr, y_te = train_test_split(
+            X, y, stratify=y, random_state=random_state, **split_kwargs
+        )
+        return X_tr, X_te, y_tr, y_te, True
+
+    if warnings_list is not None:
+        warnings_list.append(
+            f"Used non-stratified fallback for {label} (minimum class count={min_class_count}, classes={n_classes}, samples={n_samples})."
+        )
+    X_tr, X_te, y_tr, y_te = train_test_split(
+        X, y, stratify=None, random_state=random_state, **split_kwargs
+    )
+    return X_tr, X_te, y_tr, y_te, False
+
+
+def _sanitize_feature_columns(X_raw: pd.DataFrame) -> Tuple[pd.DataFrame, Dict[str, str]]:
+    """Standardize dtypes (bool->float, numeric coercion, inf->NaN) without fitting statistics."""
+    sanitized = pd.DataFrame(index=X_raw.index)
+    col_types: Dict[str, str] = {}
+
+    for col in X_raw.columns:
+        series = X_raw[col]
+        if pd.api.types.is_bool_dtype(series):
+            sanitized[col] = series.astype(np.float64)
+            col_types[col] = "numeric"
+        elif pd.api.types.is_numeric_dtype(series):
+            vals = pd.to_numeric(series, errors="coerce").astype(np.float64)
+            sanitized[col] = vals.replace([np.inf, -np.inf], np.nan)
+            col_types[col] = "numeric"
+        else:
+            # Coerce numeric-like strings only if every non-null entry parses cleanly
+            non_null = series.dropna()
+            if len(non_null) > 0:
+                coerced = pd.to_numeric(non_null, errors="coerce")
+                if coerced.notna().all():
+                    full_coerced = pd.to_numeric(series, errors="coerce").astype(np.float64)
+                    sanitized[col] = full_coerced.replace([np.inf, -np.inf], np.nan)
+                    col_types[col] = "numeric"
+                    continue
+            sanitized[col] = series.where(series.notna(), np.nan)
+            col_types[col] = "categorical"
+
+    return sanitized, col_types
+
+
+def _fit_and_transform_split(
+    X_train_raw: pd.DataFrame,
+    X_test_raw: pd.DataFrame,
+    col_types: Dict[str, str],
+) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, float], Dict[str, Dict[str, Any]]]:
+    """Fit imputers and categorical encoders strictly on X_train_raw, transforming both splits."""
+    X_train_clean = pd.DataFrame(index=X_train_raw.index)
+    X_test_clean = pd.DataFrame(index=X_test_raw.index)
+    impute_values: Dict[str, float] = {}
+    categorical_encoders: Dict[str, Dict[str, Any]] = {}
+
+    for col in X_train_raw.columns:
+        tr_series = X_train_raw[col]
+        te_series = X_test_raw[col]
+
+        if col_types.get(col) == "numeric":
+            med = tr_series.median()
+            fill_val = 0.0 if pd.isna(med) else float(med)
+            impute_values[col] = fill_val
+            X_train_clean[col] = tr_series.fillna(fill_val).astype(np.float64)
+            X_test_clean[col] = te_series.fillna(fill_val).astype(np.float64)
+        else:
+            tr_clean_str = tr_series.dropna().astype(str).str.strip()
+            mode_val = tr_clean_str.mode().iloc[0] if len(tr_clean_str) > 0 else "missing"
+            tr_filled = tr_series.fillna(mode_val).astype(str).str.strip()
+            te_filled = te_series.fillna(mode_val).astype(str).str.strip()
+
+            cats = sorted(tr_filled.unique().tolist())
+            mapping = {cat: float(idx) for idx, cat in enumerate(cats)}
+            default_code = float(mapping.get(mode_val, -1.0))
+
+            categorical_encoders[col] = {
+                "mapping": mapping,
+                "mode": mode_val,
+                "default_code": -1.0,
+            }
+            X_train_clean[col] = tr_filled.map(mapping).fillna(-1.0).astype(np.float64)
+            # Unseen categories in X_test map deterministically to -1.0 (or unknown indicator)
+            X_test_clean[col] = te_filled.map(mapping).fillna(-1.0).astype(np.float64)
+            impute_values[col] = default_code
+
+    return X_train_clean, X_test_clean, impute_values, categorical_encoders
 
 
 class DataPreprocessor:
@@ -28,20 +148,17 @@ class DataPreprocessor:
         selected_features: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
-        Executes complete end-to-end preprocessing:
-        1. Separate features and target (exclude target column from features)
-        2. Filter by user-selected features if specified
-        3. Exclude any empty columns (100% missing values)
-        4. Impute missing values and encode categorical features
-        5. Configurable stratified sampling (200, 500, 1000, or Full dataset)
-        6. Stratified train-test split (zero data leakage)
-        7. Fit scaler on X_train only, transform X_test
-        8. Feature selection / PCA down to max_features (qubit count)
-        9. Map to quantum rotation angles [-pi, pi]
-        10. Invalidate downstream model training cache
+        Executes complete leakage-free end-to-end preprocessing:
+        1. Separate target and candidate features; exclude empty or high-cardinality ID columns.
+        2. Sanitize dtypes without computing any dataset-wide statistics.
+        3. Apply optional stratified subsampling and perform train-test split FIRST.
+        4. Fit numeric median imputers & categorical encoders strictly on X_train.
+        5. Prune training-only zero-variance features (if others remain).
+        6. Fit scaler (Standard/MinMax) and feature selection/PCA strictly on X_train.
+        7. Compute quantum rotation angles 2 * arctan(x) in [-pi, pi] and training class imbalance info.
+        8. Invalidate downstream model training cache.
         """
         df = DatasetService.get_dataset(dataset_id).copy()
-        raw_df = DatasetService.get_raw_dataset(dataset_id)
         original_shape = [int(len(df)), int(len(df.columns))]
         warnings_list: List[str] = []
 
@@ -50,28 +167,24 @@ class DataPreprocessor:
         excluded_col_names = [e.get("column_name", "") for e in excluded_info]
 
         if target_column not in df.columns:
-            # Check if user accidentally selected an excluded 100% missing column
             if target_column in excluded_col_names or target_column.lower() in [c.lower() for c in excluded_col_names]:
                 raise ValueError(
                     f"Selected target column '{target_column}' contains 100% missing values (all rows are NaN) "
                     f"and was automatically excluded during dataset profiling. Please select a valid classification column with actual labels."
                 )
 
-            # Fallback search if casing differs
             target_match = [c for c in df.columns if c.lower() == target_column.lower()]
             if target_match:
                 target_column = target_match[0]
             else:
                 raise ValueError(f"Target column '{target_column}' does not exist in dataset. Available columns: {list(df.columns)}")
 
-        # Validate that target column is not completely empty (100% missing)
         if df[target_column].isna().all() or df[target_column].dropna().empty:
             raise ValueError(
                 f"Selected target column '{target_column}' contains 100% missing values (all rows are NaN). "
                 f"Please select a valid classification column with actual labels."
             )
 
-        # Drop rows where target is missing
         n_missing_target = int(df[target_column].isna().sum())
         if n_missing_target > 0:
             warnings_list.append(f"Dropped {n_missing_target} records with missing target values.")
@@ -80,13 +193,11 @@ class DataPreprocessor:
         if len(df) == 0:
             raise ValueError(f"No records remaining after removing rows with missing target '{target_column}'.")
 
-        # Separate X and y
         y_raw = df[target_column]
+        if not pd.api.types.is_numeric_dtype(y_raw):
+            y_raw = y_raw.astype(str).str.strip()
 
-        # Available non-target columns in cleaned df
         available_cols = [c for c in df.columns if c != target_column]
-
-        # Exclude any 100% missing / empty columns from candidate features
         empty_cols = [c for c in available_cols if df[c].isna().all() or df[c].dropna().empty]
         if empty_cols:
             warnings_list.append(f"Automatically excluded {len(empty_cols)} empty column(s): {', '.join(empty_cols)}.")
@@ -98,7 +209,6 @@ class DataPreprocessor:
                 f"All other columns are completely empty or missing."
             )
 
-        # Filter to user-selected input features if specified
         if selected_features and isinstance(selected_features, list) and len(selected_features) > 0:
             col_map = {c.lower(): c for c in candidate_cols}
             valid_feats = []
@@ -128,94 +238,103 @@ class DataPreprocessor:
         if n_classes < 2:
             raise ValueError(f"Target column '{target_column}' must contain at least 2 distinct classes (found {n_classes}).")
 
-        # Drop identifier columns (high cardinality string columns) ONLY IF it does not drop all features
+        # Drop high-cardinality string ID columns ONLY IF other columns remain
         cols_to_drop = []
         for col in X_raw.columns:
             if X_raw[col].dtype == object and len(X_raw) > 20 and X_raw[col].nunique() == len(X_raw):
-                # Ensure dropping does not deplete all features
                 if len(X_raw.columns) - len(cols_to_drop) > 1:
                     cols_to_drop.append(col)
         if cols_to_drop:
             warnings_list.append(f"Excluded high-cardinality ID column(s): {', '.join(cols_to_drop)}.")
             X_raw = X_raw.drop(columns=cols_to_drop)
 
-        # Impute missing values & encode categorical features
-        X_clean = pd.DataFrame(index=X_raw.index)
-        for col in X_raw.columns:
-            series = X_raw[col]
-            if pd.api.types.is_numeric_dtype(series):
-                med = series.median()
-                X_clean[col] = series.fillna(med if not pd.isna(med) else 0.0)
-            else:
-                # Mode impute and integer code
-                mode_val = series.mode()[0] if len(series.mode()) > 0 else "missing"
-                filled = series.fillna(mode_val).astype(str)
-                X_clean[col] = LabelEncoder().fit_transform(filled)
-
-        # Drop constant columns (zero variance) ONLY IF other informative columns remain
-        constant_cols = [c for c in X_clean.columns if X_clean[c].nunique() <= 1]
-        if constant_cols:
-            remaining_cols = [c for c in X_clean.columns if c not in constant_cols]
-            if len(remaining_cols) > 0:
-                warnings_list.append(f"Dropped {len(constant_cols)} zero-variance column(s): {', '.join(constant_cols)}.")
-                X_clean = X_clean[remaining_cols]
-            else:
-                warnings_list.append(
-                    f"Notice: All candidate features ({', '.join(constant_cols)}) have zero variance. "
-                    f"Retained with standard scaling to permit model execution."
-                )
-
-        if X_clean.empty or len(X_clean.columns) == 0:
+        if X_raw.empty or len(X_raw.columns) == 0:
             raise ValueError(
-                f"No valid predictive features remaining after data cleaning. "
-                f"Target column: '{target_column}', Candidate features evaluated: {list(X_raw.columns)}. "
-                f"Please ensure the dataset contains at least one column with valid feature data."
+                f"No valid predictive features remaining after data cleaning. Target column: '{target_column}'."
             )
 
-        original_feature_names = list(X_clean.columns)
-        total_available_samples = len(X_clean)
+        X_sanitized, col_types = _sanitize_feature_columns(X_raw)
+        total_available_samples = len(X_sanitized)
 
-        # Parse configurable sampling size:
-        # Options: 200 (Quick Preview), 500 (Standard), 1000 (Extended), or "full" / None (All records)
+        # Optional subsampling before train-test split
         target_sample_size: Optional[int] = None
         if sample_size is not None and str(sample_size).lower() not in ["full", "all", "none", "-1"]:
             try:
                 parsed_size = int(sample_size)
                 if 0 < parsed_size < total_available_samples:
-                    # Minimum sample size must be at least n_classes * 2
                     min_required = max(n_classes * 2, 20)
-                    target_sample_size = max(parsed_size, min_required)
+                    target_sample_size = min(total_available_samples, max(parsed_size, min_required))
             except (ValueError, TypeError):
                 target_sample_size = None
 
         sample_reduced = False
         if target_sample_size is not None and target_sample_size < total_available_samples:
             sample_reduced = True
-            X_clean, _, y_encoded, _ = train_test_split(
-                X_clean,
+            X_sanitized, _, y_encoded, _, _ = _safe_split(
+                X_sanitized,
                 y_encoded,
                 train_size=target_sample_size,
-                stratify=y_encoded,
                 random_state=random_state,
+                warnings_list=warnings_list,
+                label="subsampling",
             )
-            tier_name = f"Sampled Subset ({len(X_clean)} of {total_available_samples} records)"
+            tier_name = f"Sampled Subset ({len(X_sanitized)} of {total_available_samples} records)"
         else:
             tier_name = f"Full Dataset ({total_available_samples} records)"
 
-        actual_total_samples = len(X_clean)
+        actual_total_samples = len(X_sanitized)
 
-        # Stratified train/test split (Zero Data Leakage)
-        X_train_df, X_test_df, y_train, y_test = train_test_split(
-            X_clean,
+        # Split raw features FIRST (strictly zero leakage before imputation/encoding/scaling)
+        X_train_raw, X_test_raw, y_train, y_test, is_stratified = _safe_split(
+            X_sanitized,
             y_encoded,
             test_size=test_size,
-            stratify=y_encoded,
             random_state=random_state,
+            warnings_list=warnings_list,
+            label="train-test split",
         )
 
-        # Calculate exact per-class train and test sample counts
+        # Fit imputers & categorical encoders strictly on X_train_raw
+        X_train_df, X_test_df, impute_values, categorical_encoders = _fit_and_transform_split(
+            X_train_raw, X_test_raw, col_types
+        )
+
+        # Drop constant columns strictly based on training split (if other informative columns remain)
+        constant_cols = [c for c in X_train_df.columns if X_train_df[c].nunique() <= 1]
+        if constant_cols:
+            remaining_cols = [c for c in X_train_df.columns if c not in constant_cols]
+            if len(remaining_cols) > 0:
+                warnings_list.append(f"Dropped {len(constant_cols)} training zero-variance column(s): {', '.join(constant_cols)}.")
+                X_train_df = X_train_df[remaining_cols]
+                X_test_df = X_test_df[remaining_cols]
+            else:
+                warnings_list.append(
+                    f"Notice: All candidate features ({', '.join(constant_cols)}) have zero training variance. "
+                    f"Retained with standard scaling to permit model execution."
+                )
+
+        original_feature_names = list(X_train_df.columns)
+        categorical_encoded_cols = [c for c in original_feature_names if c in categorical_encoders]
+
+        # Per-class counts and training-only imbalance profile
         train_class_counts = {class_names[c]: int((y_train == c).sum()) for c in range(n_classes)}
         test_class_counts = {class_names[c]: int((y_test == c).sum()) for c in range(n_classes)}
+        nonzero_counts = [cnt for cnt in train_class_counts.values() if cnt > 0]
+        min_tr_count = min(nonzero_counts) if nonzero_counts else 1
+        max_tr_count = max(nonzero_counts) if nonzero_counts else 1
+        imbalance_ratio = round(float(max_tr_count / max(1, min_tr_count)), 2)
+        is_imbalanced = bool(imbalance_ratio >= 1.5)
+        balanced_class_weights = {
+            class_names[c]: round(float(np.sqrt(len(y_train) / (n_classes * max(1, train_class_counts[class_names[c]])))), 4)
+            for c in range(n_classes)
+        }
+        imbalance_info = {
+            "is_imbalanced": is_imbalanced,
+            "imbalance_ratio": imbalance_ratio,
+            "majority_class": max(train_class_counts, key=lambda k: train_class_counts[k]),
+            "minority_class": min(train_class_counts, key=lambda k: train_class_counts[k]),
+            "balanced_class_weights": balanced_class_weights,
+        }
 
         sampling_info = {
             "tier_name": tier_name,
@@ -226,14 +345,14 @@ class DataPreprocessor:
             "sampling_percentage": round((actual_total_samples / total_available_samples) * 100, 2),
             "train_samples": len(y_train),
             "test_samples": len(y_test),
-            "train_percentage": round(100.0 * (1.0 - test_size), 1),
-            "test_percentage": round(100.0 * test_size, 1),
+            "train_percentage": round(100.0 * len(y_train) / max(1, actual_total_samples), 1),
+            "test_percentage": round(100.0 * len(y_test) / max(1, actual_total_samples), 1),
             "per_class_train_counts": train_class_counts,
             "per_class_test_counts": test_class_counts,
-            "stratified": True,
+            "stratified": is_stratified,
         }
 
-        # Leakage-Free Scaling (fit ONLY on X_train)
+        # Leakage-Free Scaling (fit ONLY on X_train_df)
         if scale_method == "minmax":
             scaler = MinMaxScaler(feature_range=(-1, 1))
         else:
@@ -250,19 +369,26 @@ class DataPreprocessor:
         selected_feature_names = original_feature_names.copy()
 
         if n_orig_features > target_features:
-            if feature_selection_method == "pca":
+            if feature_selection_method == "pca" and len(y_train) >= target_features:
                 selector_model = PCA(n_components=target_features, random_state=random_state)
                 X_train_reduced = selector_model.fit_transform(X_train_scaled)
                 X_test_reduced = selector_model.transform(X_test_scaled)
                 selected_feature_names = [f"PC_{i+1}" for i in range(target_features)]
-            elif feature_selection_method == "mutual_info":
-                selector_model = SelectKBest(mutual_info_classif, k=target_features)
+            elif feature_selection_method == "mutual_info" and len(y_train) > n_classes:
+                selector_model = SelectKBest(
+                    lambda X, y: mutual_info_classif(X, y, random_state=random_state),
+                    k=target_features,
+                )
                 X_train_reduced = selector_model.fit_transform(X_train_scaled, y_train)
                 X_test_reduced = selector_model.transform(X_test_scaled)
                 mask = selector_model.get_support()
                 selected_feature_names = [name for name, m in zip(original_feature_names, mask) if m]
-            else:  # Default: f_classif (ANOVA)
-                selector_model = SelectKBest(f_classif, k=target_features)
+            else:  # Default: ANOVA f_classif (robust finite score wrapper)
+                def _safe_f_classif(X, y):
+                    scores, pvals = f_classif(X, y)
+                    return np.nan_to_num(scores, nan=0.0, posinf=1e6, neginf=0.0), np.nan_to_num(pvals, nan=1.0)
+
+                selector_model = SelectKBest(_safe_f_classif, k=target_features)
                 X_train_reduced = selector_model.fit_transform(X_train_scaled, y_train)
                 X_test_reduced = selector_model.transform(X_test_scaled)
                 mask = selector_model.get_support()
@@ -277,14 +403,16 @@ class DataPreprocessor:
 
         explanation = (
             f"Preprocessed {actual_total_samples} samples ({tier_name}). "
-            f"Fitted {scale_method.capitalize()}Scaler exclusively on {len(y_train)} training instances. "
+            f"Fitted imputation, encoding ({len(categorical_encoded_cols)} categorical column(s)), "
+            f"and {scale_method.capitalize()}Scaler exclusively on {len(y_train)} training instances. "
         )
         if n_orig_features > target_features:
             explanation += f"Selected top {target_features} features from {n_orig_features} using {feature_selection_method.upper()} to map to {target_features} qubits."
         else:
             explanation += f"Directly mapped {target_features} features to {target_features} qubits."
 
-        feature_medians = {col: float(X_clean[col].median()) for col in original_feature_names}
+        # Fit feature medians strictly on training partition (zero leakage)
+        feature_medians = {col: float(X_train_df[col].median()) for col in original_feature_names}
 
         processed_state = {
             "dataset_id": dataset_id,
@@ -294,6 +422,10 @@ class DataPreprocessor:
             "label_encoder": label_encoder,
             "scaler": scaler,
             "selector": selector_model,
+            "categorical_encoders": categorical_encoders,
+            "categorical_features_encoded": categorical_encoded_cols,
+            "impute_values": impute_values,
+            "imbalance_info": imbalance_info,
             "scale_method": scale_method,
             "feature_selection_method": feature_selection_method,
             "test_size": test_size,
@@ -321,8 +453,6 @@ class DataPreprocessor:
             "explanation": explanation,
         }
 
-        # Cache in global dataset store
-        # IMPORTANT: Setting new preprocessing configuration INVALIDATES previous training cache
         session = DatasetService.get_session(dataset_id)
         session["configured"] = True
         session["preprocessed_data"] = processed_state
@@ -338,6 +468,8 @@ class DataPreprocessor:
             "original_feature_count": n_orig_features,
             "selected_feature_count": target_features,
             "selected_feature_names": selected_feature_names,
+            "categorical_features_encoded": categorical_encoded_cols,
+            "imbalance_info": imbalance_info,
             "total_samples": actual_total_samples,
             "train_samples": len(y_train),
             "test_samples": len(y_test),

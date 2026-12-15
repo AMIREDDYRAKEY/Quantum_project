@@ -158,7 +158,7 @@ def train_models(dataset_id):
     try:
         body = request.get_json() or {}
         k = int(body.get("k", 3))
-        feature_map = body.get("feature_map", "hybrid").lower().strip()
+        feature_map = body.get("feature_map", "adaptive").lower().strip()
         weighted_voting = bool(body.get("weighted_voting", True))
 
         results = TrainingService.train_and_evaluate(
@@ -198,7 +198,7 @@ def predict_single(dataset_id):
         if not features:
             return jsonify({"status": "error", "message": "Missing 'features' dict in request body."}), 400
 
-        model_type = body.get("model_type") or body.get("model") or body.get("feature_map") or "hybrid"
+        model_type = body.get("model_type") or body.get("model") or body.get("feature_map") or "adaptive"
         prediction = TrainingService.predict_single(dataset_id, features, model_type=model_type)
         return jsonify({"status": "success", "data": prediction}), 200
     except KeyError as e:
@@ -301,7 +301,7 @@ def download_report(dataset_id):
                         df = pd.read_csv(sample_file)
                         DatasetService.store_dataset(dataset_id, df, fname)
                         DataPreprocessor.configure_and_preprocess(dataset_id, target_column=target, max_features=4, sample_size=60)
-                        TrainingService.train_and_evaluate(dataset_id, k=3, feature_map="hybrid")
+                        TrainingService.train_and_evaluate(dataset_id, k=3, feature_map="adaptive")
             else:
                 # Auto-recovery for user-uploaded custom datasets if memory was reset
                 from backend.utils.file_parser import UPLOAD_DIR
@@ -320,7 +320,7 @@ def download_report(dataset_id):
                     # Automatically select last column as target for auto-recovery
                     target_candidate = list(df.columns)[-1]
                     DataPreprocessor.configure_and_preprocess(dataset_id, target_column=target_candidate, max_features=4, sample_size=60)
-                    TrainingService.train_and_evaluate(dataset_id, k=3, feature_map="hybrid")
+                    TrainingService.train_and_evaluate(dataset_id, k=3, feature_map="adaptive")
 
         # 3. Generate or retrieve report
         pdf_path = ReportGenerator.generate_pdf_report(dataset_id)

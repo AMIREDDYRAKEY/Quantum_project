@@ -76,7 +76,7 @@ class DatasetConfigurationInfo(BaseModel):
 
 class TrainModelRequest(BaseModel):
     k: int = Field(default=3, ge=1, le=15)
-    feature_map: str = Field(default="hybrid")  # 'hybrid', 'pauli', 'zz', 'z', 'angle'
+    feature_map: str = Field(default="adaptive")  # 'adaptive', 'hybrid', 'pauli', 'zz', 'z', 'paper_hybrid', 'angle'
     weighted_voting: bool = Field(default=True)
 
 

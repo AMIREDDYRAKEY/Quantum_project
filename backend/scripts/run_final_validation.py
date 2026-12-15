@@ -42,7 +42,7 @@ PREDETERMINED_SEEDS = (7, 19, 42, 53, 71, 83, 97, 109, 131, 149)
 REFERENCE_SEED = 42
 DATASETS = ("iris", "wine", "rain", "indian_liver")
 QUANTUM_MAPS = ("z", "zz", "pauli", "hybrid", "paper_hybrid")
-CANDIDATE_K = (1, 3, 5)
+CANDIDATE_K = (1, 3, 5, 7)
 ARTIFACT_VERSION = "canonical-v2"
 
 
@@ -146,7 +146,7 @@ def _evaluate_single_split(seed: int, include_ablation: bool = False) -> Dict[st
             candidate_feature_maps=list(QUANTUM_MAPS),
             candidate_k=list(CANDIDATE_K),
             weighted=True,
-            weighting_scheme="fidelity",
+            weighting_scheme="auto",
             n_wires=n_wires,
             depth=1,
             cv_folds=3,
@@ -159,10 +159,12 @@ def _evaluate_single_split(seed: int, include_ablation: bool = False) -> Dict[st
                 data["X_test_angles"],
                 y_test,
                 class_labels=labels,
+                X_train_features=data["X_train"],
+                X_test_features=data["X_test"],
             )
         )
         models["adaptive_hybrid_qknn"]["model_key"] = "adaptive_hybrid_qknn"
-        models["adaptive_hybrid_qknn"]["selection_scope"] = "stratified_cv_on_training_partition_only"
+        models["adaptive_hybrid_qknn"]["selection_scope"] = "loocv_on_training_partition_only"
 
         dataset_result: Dict[str, Any] = {
             "evaluation_configuration": {
@@ -179,8 +181,8 @@ def _evaluate_single_split(seed: int, include_ablation: bool = False) -> Dict[st
                 "fixed_k": 3,
                 "adaptive_candidate_k": list(CANDIDATE_K),
                 "adaptive_candidate_feature_maps": list(QUANTUM_MAPS),
-                "adaptive_selection_scope": "three-fold stratified CV on training partition only",
-                "fidelity_weighting": "normalized state-overlap fidelity",
+                "adaptive_selection_scope": "LOOCV over map, K, bandwidth, and training-only Fisher scaling",
+                "fidelity_weighting": "adaptive CV-selected fidelity or inverse-distance weighting",
             },
             "data_quality": {
                 "total_records": data["total_records"],
@@ -221,6 +223,8 @@ def _run_adaptive_variant(
         depth=1,
         cv_folds=3,
         random_state=seed,
+        cv_strategy="kfold",
+        optimize_encoding=False,
     )
     result = _timed_model_result(
         model.evaluate(

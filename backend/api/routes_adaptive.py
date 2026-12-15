@@ -13,10 +13,10 @@ def train_adaptive_hybrid():
     try:
         body = request.get_json() or {}
         dataset_name = body.get("dataset", "iris")
-        candidate_maps = body.get("candidate_feature_maps", ["z", "zz", "pauli", "hybrid"])
-        candidate_k = body.get("candidate_k", [1, 3, 5])
+        candidate_maps = body.get("candidate_feature_maps", ["z", "zz", "pauli", "hybrid", "paper_hybrid"])
+        candidate_k = body.get("candidate_k", [1, 3, 5, 7])
         weighted = bool(body.get("weighted", True))
-        weighting_scheme = body.get("weighting_scheme", "fidelity")
+        weighting_scheme = body.get("weighting_scheme", "auto")
         n_wires = int(body.get("n_wires", 4))
         depth = int(body.get("depth", 1))
         cv_folds = int(body.get("cv_folds", 3))
@@ -44,6 +44,8 @@ def train_adaptive_hybrid():
             data["X_test_angles"],
             data["y_test"],
             class_labels=data["class_labels"],
+            X_train_features=data["X_train"],
+            X_test_features=data["X_test"],
         )
 
         return jsonify({

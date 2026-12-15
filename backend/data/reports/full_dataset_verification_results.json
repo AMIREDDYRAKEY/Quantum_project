@@ -43,7 +43,7 @@
       "humidity"
     ],
     "qubit_count": 4,
-    "prep_time_sec": 0.0526
+    "prep_time_sec": 0.0833
   },
   "quantum_validation": {
     "z": {
@@ -61,8 +61,8 @@
       "self_fidelity": 1.0,
       "self_distance": 0.0,
       "symmetry_verified": true,
-      "distinct_fidelity": 0.159218,
-      "total_gates": 17,
+      "distinct_fidelity": 0.053408,
+      "total_gates": 20,
       "cnot_gates": 6,
       "has_entanglement": true
     },
@@ -81,74 +81,96 @@
       "self_fidelity": 1.0,
       "self_distance": 0.0,
       "symmetry_verified": true,
-      "distinct_fidelity": 0.012744,
-      "total_gates": 26,
-      "cnot_gates": 7,
+      "distinct_fidelity": 0.046439,
+      "total_gates": 33,
+      "cnot_gates": 6,
       "has_entanglement": true
     }
   },
   "experiment_results": {
     "models": {
-      "classical": {
-        "model_name": "Classical KNN (Scikit-Learn)",
-        "accuracy": 0.9114,
-        "f1_macro": 0.9109,
-        "precision_macro": 0.9124,
-        "recall_macro": 0.9114,
-        "train_time_sec": 0.0023,
-        "inference_time_sec": 0.0033,
+      "adaptive": {
+        "model_name": "Adaptive Hybrid QKNN (AH-QKNN)",
+        "accuracy": 0.9159090909090909,
+        "f1_macro": 0.9144577731582221,
+        "precision_macro": 0.9208031120834288,
+        "recall_macro": 0.9159090909090907,
+        "train_time_sec": 10.9976,
+        "inference_time_sec": 0.0813,
         "is_best_model": true,
-        "is_best_quantum": false
+        "is_best_quantum": true
       },
       "z": {
         "model_name": "Z Feature Map QKNN",
-        "accuracy": 0.9068,
-        "f1_macro": 0.905,
-        "precision_macro": 0.9057,
-        "recall_macro": 0.9068,
-        "train_time_sec": 1.962,
-        "inference_time_sec": 0.5375,
+        "accuracy": 0.9068181818181819,
+        "f1_macro": 0.9049776389635181,
+        "precision_macro": 0.9057431802647116,
+        "recall_macro": 0.9068181818181817,
+        "train_time_sec": 0.0065,
+        "inference_time_sec": 0.0323,
         "is_best_model": false,
-        "is_best_quantum": true
+        "is_best_quantum": false
       },
       "zz": {
         "model_name": "ZZ Feature Map QKNN",
-        "accuracy": 0.8409,
-        "f1_macro": 0.8392,
-        "precision_macro": 0.8447,
-        "recall_macro": 0.8409,
-        "train_time_sec": 4.0419,
-        "inference_time_sec": 1.0522,
+        "accuracy": 0.865909090909091,
+        "f1_macro": 0.8642735406404202,
+        "precision_macro": 0.8667754726156843,
+        "recall_macro": 0.865909090909091,
+        "train_time_sec": 0.0129,
+        "inference_time_sec": 0.0643,
         "is_best_model": false,
         "is_best_quantum": false
       },
       "pauli": {
         "model_name": "Pauli Feature Map QKNN",
-        "accuracy": 0.8977,
-        "f1_macro": 0.8961,
-        "precision_macro": 0.8975,
-        "recall_macro": 0.8977,
-        "train_time_sec": 4.0997,
-        "inference_time_sec": 1.0523,
+        "accuracy": 0.8977272727272727,
+        "f1_macro": 0.8961330085702826,
+        "precision_macro": 0.8974820782307414,
+        "recall_macro": 0.8977272727272726,
+        "train_time_sec": 0.0116,
+        "inference_time_sec": 0.0305,
         "is_best_model": false,
         "is_best_quantum": false
       },
       "hybrid": {
         "model_name": "Hybrid Feature Map QKNN",
-        "accuracy": 0.8568,
-        "f1_macro": 0.8548,
-        "precision_macro": 0.8616,
-        "recall_macro": 0.8568,
-        "train_time_sec": 5.12,
-        "inference_time_sec": 1.3281,
+        "accuracy": 0.7795454545454545,
+        "f1_macro": 0.7735807571323057,
+        "precision_macro": 0.7786370605332537,
+        "recall_macro": 0.7795454545454544,
+        "train_time_sec": 0.0159,
+        "inference_time_sec": 0.0485,
+        "is_best_model": false,
+        "is_best_quantum": false
+      },
+      "paper_hybrid": {
+        "model_name": "Paper-aligned Hybrid Feature Map QKNN",
+        "accuracy": 0.8318181818181818,
+        "f1_macro": 0.8292274245807398,
+        "precision_macro": 0.8311190300580773,
+        "recall_macro": 0.8318181818181817,
+        "train_time_sec": 0.0216,
+        "inference_time_sec": 0.0309,
+        "is_best_model": false,
+        "is_best_quantum": false
+      },
+      "classical": {
+        "model_name": "Classical KNN (Scikit-Learn)",
+        "accuracy": 0.9113636363636364,
+        "f1_macro": 0.910892701650083,
+        "precision_macro": 0.9123626904727383,
+        "recall_macro": 0.9113636363636364,
+        "train_time_sec": 0.0016,
+        "inference_time_sec": 0.0024,
         "is_best_model": false,
         "is_best_quantum": false
       }
     },
-    "best_overall_model": "Classical KNN (Scikit-Learn)",
-    "best_quantum_model": "Z Feature Map QKNN",
-    "comparison_summary": "Hybrid Feature Map attained 85.7% accuracy (-5.0% vs Z, +1.6% vs ZZ, -4.1% vs Pauli). Individual feature maps produced sharper or competitive localized margins for this dataset.",
-    "total_experiment_time_sec": 19.41
+    "best_overall_model": "Adaptive Hybrid QKNN (AH-QKNN)",
+    "best_quantum_model": "Adaptive Hybrid QKNN (AH-QKNN)",
+    "comparison_summary": "Adaptive Hybrid QKNN achieved 91.6% accuracy by selecting Z (k=5, gamma=1.0, fisher scaling) via training LOOCV; fixed Hybrid attained 78.0%.",
+    "total_experiment_time_sec": 11.52
   },
   "metric_verification": "ALL_5_MODELS_MATHEMATICALLY_VERIFIED",
   "live_predictions": {
@@ -158,7 +180,7 @@
       "score": 1.0,
       "score_label": "Weighted Voting Score",
       "agreement": false,
-      "k_neighbors_count": 3
+      "k_neighbors_count": 5
     },
     "z": {
       "model_used": "Quantum KNN (Z Feature Map)",
@@ -170,10 +192,10 @@
     },
     "zz": {
       "model_used": "Quantum KNN (ZZ Feature Map)",
-      "predicted_class": "rice",
-      "score": 1.0,
+      "predicted_class": "jute",
+      "score": 0.6643,
       "score_label": "Weighted Voting Score",
-      "agreement": false,
+      "agreement": true,
       "k_neighbors_count": 3
     },
     "pauli": {
@@ -187,15 +209,23 @@
     "hybrid": {
       "model_used": "Quantum KNN (HYBRID Feature Map)",
       "predicted_class": "rice",
-      "score": 1.0,
+      "score": 0.6645,
       "score_label": "Weighted Voting Score",
       "agreement": false,
       "k_neighbors_count": 3
+    },
+    "adaptive": {
+      "model_used": "Adaptive Hybrid QKNN (Z, k=5, fisher)",
+      "predicted_class": "rice",
+      "score": 0.601,
+      "score_label": "Weighted Voting Score",
+      "agreement": false,
+      "k_neighbors_count": 5
     }
   },
   "pdf_report": {
-    "path": "C:\\Users\\Welcome\\Desktop\\Final Projects\\Rakesh\\Code Files\\backend\\data\\reports\\full_eval_crop_quantum_knn_report.pdf",
-    "size_bytes": 14240,
-    "size_kb": 13.91
+    "path": "D:\\Final Projects\\Rakesh\\Quantum_project\\backend\\data\\reports\\full_eval_crop_quantum_knn_report.pdf",
+    "size_bytes": 14317,
+    "size_kb": 13.98
   }
 }

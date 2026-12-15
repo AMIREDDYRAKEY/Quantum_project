@@ -6,8 +6,8 @@ import { Sparkles, Play, RefreshCw, CheckCircle, TrendingUp, Cpu, Sliders } from
 
 export default function AdaptiveHybridQKNN({ activeDataset }) {
   const [weighted, setWeighted] = useState(true);
-  const [weightingScheme, setWeightingScheme] = useState('fidelity');
-  const [candidateK, setCandidateK] = useState([1, 3, 5]);
+  const [weightingScheme, setWeightingScheme] = useState('auto');
+  const [candidateK, setCandidateK] = useState([1, 3, 5, 7]);
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -16,7 +16,7 @@ export default function AdaptiveHybridQKNN({ activeDataset }) {
     try {
       const res = await api.trainAdaptiveHybrid({
         dataset: activeDataset,
-        candidate_feature_maps: ['z', 'zz', 'pauli', 'hybrid'],
+        candidate_feature_maps: ['z', 'zz', 'pauli', 'hybrid', 'paper_hybrid'],
         candidate_k: candidateK,
         weighted: weighted,
         weighting_scheme: weightingScheme,
@@ -58,10 +58,10 @@ export default function AdaptiveHybridQKNN({ activeDataset }) {
               Candidate Feature Maps Tested
             </label>
             <div className="rounded-lg bg-slate-950 p-2 text-xs font-mono text-cyan-400 border border-slate-800">
-              [Z, ZZ, Pauli, Hybrid]
+              [Z, ZZ, Pauli, Hybrid, Paper Hybrid]
             </div>
             <p className="text-[11px] text-slate-500 mt-1">
-              Evaluated via 3-Fold CV on training split.
+              Evaluated via LOOCV (map, bandwidth &amp; Fisher scaling) on training split.
             </p>
           </div>
 
@@ -118,6 +118,7 @@ export default function AdaptiveHybridQKNN({ activeDataset }) {
                   onChange={(e) => setWeightingScheme(e.target.value)}
                   className="rounded-lg border border-slate-700 bg-slate-950 p-1 text-xs text-white"
                 >
+                  <option value="auto">Auto CV Best (Fidelity vs Inverse Dist)</option>
                   <option value="fidelity">Fidelity Weighting</option>
                   <option value="inverse_distance">Inverse Distance</option>
                 </select>

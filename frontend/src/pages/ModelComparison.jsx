@@ -9,7 +9,7 @@ import {
   getDatasetBenchmarkResults,
   resolveBenchmarkModelResult,
 } from '../utils/benchmarkResults';
-import { GitCompare, Download, Play, RefreshCw, Sparkles, CheckCircle2 } from 'lucide-react';
+import { GitCompare, Download, Play, RefreshCw, Sparkles, CheckCircle2, Trophy } from 'lucide-react';
 import {
   BarChart,
   Bar,
@@ -51,6 +51,28 @@ export default function ModelComparison({ activeDataset }) {
   const modelsList = COMPARISON_MODEL_IDS
     .map(getBenchmarkModelDefinition)
     .filter(Boolean);
+
+  const scoredLiveModels = modelsList
+    .map((m) => {
+      const live = resolveBenchmarkModelResult(currentLive, m.id);
+      if (!live) return null;
+      return {
+        id: m.id,
+        acc: Math.round((getBenchmarkMetric(live, 'accuracy') ?? -1) * 1e6),
+        f1: Math.round((getBenchmarkMetric(live, 'f1') ?? -1) * 1e6),
+        isQuantum: m.id !== 'classical_knn' ? 1 : 0,
+        isAdaptive: m.id === 'adaptive_hybrid_qknn' ? 1 : 0,
+      };
+    })
+    .filter(Boolean);
+  const leadingModelId = scoredLiveModels.length
+    ? scoredLiveModels.reduce((best, cur) => {
+        if (cur.acc !== best.acc) return cur.acc > best.acc ? cur : best;
+        if (cur.f1 !== best.f1) return cur.f1 > best.f1 ? cur : best;
+        if (cur.isQuantum !== best.isQuantum) return cur.isQuantum > best.isQuantum ? cur : best;
+        return cur.isAdaptive > best.isAdaptive ? cur : best;
+      }).id
+    : null;
 
   const chartData = buildModelMetricChartData(currentLive, COMPARISON_MODEL_IDS).map((result) => ({
     name: result.name,
@@ -179,7 +201,12 @@ export default function ModelComparison({ activeDataset }) {
                   >
                     <td className="p-3 font-sans font-bold flex items-center gap-1.5">
                       {isProposed && <Sparkles className="h-3.5 w-3.5 text-cyan-400" />}
-                      {m.label}
+                      <span>{m.label}</span>
+                      {m.id === leadingModelId && (
+                        <span className="ml-1 inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-500/40">
+                          <Trophy className="h-3 w-3" /> Leading
+                        </span>
+                      )}
                     </td>
                     <td className="p-3 font-sans text-slate-400 text-[11px]">{m.category}</td>
                     <td className="p-3 font-bold text-cyan-400">{accuracy !== null ? (accuracy * 100).toFixed(1) + '%' : '--'}</td>

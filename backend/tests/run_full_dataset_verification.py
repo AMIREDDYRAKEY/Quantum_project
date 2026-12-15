@@ -158,15 +158,15 @@ def run_full_verification():
     report_data["quantum_validation"] = q_val_results
 
     # -------------------------------------------------------------
-    # 4. EXECUTE FULL DATASET EXPERIMENT (ALL 5 MODELS)
+    # 4. EXECUTE FULL DATASET EXPERIMENT (ALL 7 MODELS)
     # -------------------------------------------------------------
-    print(f"\n[4/6] Training & Evaluating All 5 Models on Full Dataset (1,760 Train, 440 Test)...")
+    print(f"\n[4/6] Training & Evaluating All Models on Full Dataset (1,760 Train, 440 Test)...")
     print("      Executing PennyLane state generation and exact inner-product overlap...")
     t0_train = time.time()
     train_results = TrainingService.train_and_evaluate(
         dataset_id=dataset_id,
         k=3,
-        feature_map="hybrid",
+        feature_map="adaptive",
         weighted_voting=True,
     )
     total_train_elapsed = time.time() - t0_train
@@ -222,8 +222,8 @@ def run_full_verification():
     assert np.isclose(c_f1_from_rep, c_results["f1_macro"], atol=1e-3), "Classical Macro F1 does not match report"
     print(f"      Classical KNN : CM Accuracy = {c_acc_from_cm*100:.2f}%, Macro F1 = {c_f1_from_rep*100:.2f}% -> VERIFIED")
 
-    # Verify All 4 Quantum Models
-    for fmap in ["z", "zz", "pauli", "hybrid"]:
+    # Verify All Quantum Models
+    for fmap in ["z", "zz", "pauli", "hybrid", "paper_hybrid", "adaptive"]:
         qm = all_q_models[fmap]
         cm = np.array(qm["confusion_matrix"])
         acc_from_cm = float(np.trace(cm) / np.sum(cm))
@@ -251,7 +251,7 @@ def run_full_verification():
     }
 
     live_preds = {}
-    for req_mod in ["classical", "z", "zz", "pauli", "hybrid"]:
+    for req_mod in ["classical", "z", "zz", "pauli", "hybrid", "adaptive"]:
         pred_out = TrainingService.predict_single(dataset_id, sample_input, model_type=req_mod)
         live_preds[req_mod] = {
             "model_used": pred_out["model_used"],

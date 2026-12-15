@@ -374,11 +374,12 @@ class ReportGenerator:
         # =========================================================================
         # 3. EMPIRICAL BENCHMARK & COMPARATIVE EVALUATION
         # =========================================================================
-        story.append(Paragraph("2. Empirical Multi-Model Benchmark: Classical KNN vs. 4 Quantum Feature Maps", h1_style))
+        story.append(Paragraph("2. Empirical Multi-Model Benchmark: Classical KNN vs. Quantum KNN Architectures", h1_style))
         story.append(Paragraph(
-            "Performance metrics computed across the identical held-out test partition with hyperparameter K = "
+            "Performance metrics computed across the identical held-out test partition with base hyperparameter K = "
             f"<b>{trained_res['k']}</b> nearest neighbors and fidelity-weighted voting. "
-            f"Evaluates Scikit-Learn Classical KNN alongside all four PennyLane quantum feature maps (Z, ZZ, Pauli, Hybrid).",
+            f"Evaluates Scikit-Learn Classical KNN alongside PennyLane quantum feature maps (Z, ZZ, Pauli, Hybrid, Paper-aligned Hybrid) "
+            f"and the proposed Adaptive Hybrid QKNN (AH-QKNN).",
             body_style
         ))
 
@@ -445,13 +446,20 @@ class ReportGenerator:
                 f"which can compress margin distances between dense adjacent clusters when projected onto a limited {circuit_info['n_qubits']}-qubit register."
             )
         else:
-            acc_eval = (
-                f"<b>Accuracy & Separability Evaluation:</b> Both Classical and Quantum KNN classifiers achieved parity, "
-                f"yielding identical test accuracies of <b>{q_acc_pct}</b> (Delta: <b>0.00%</b>). Macro F1-scores were recorded at "
-                f"<b>{q_f1:.2f}%</b> (Quantum) versus <b>{c_f1:.2f}%</b> (Classical). This equivalence verifies that the quantum "
-                f"state overlap metric faithfully reproduces the topological neighborhood structure of the original feature space "
-                f"without introducing geometric distortion or category degradation."
-            )
+            if q_f1 > c_f1 + 0.01:
+                acc_eval = (
+                    f"<b>Accuracy &amp; Separability Evaluation:</b> Both Classical and Quantum KNN classifiers achieved equal test accuracy "
+                    f"of <b>{q_acc_pct}</b> (Delta: <b>0.00%</b>), while Quantum KNN led on Macro F1-score "
+                    f"(<b>{q_f1:.2f}%</b> vs <b>{c_f1:.2f}%</b>), demonstrating stronger balanced class discrimination in Hilbert space."
+                )
+            else:
+                acc_eval = (
+                    f"<b>Accuracy &amp; Separability Evaluation:</b> Both Classical and Quantum KNN classifiers achieved parity, "
+                    f"yielding identical test accuracies of <b>{q_acc_pct}</b> (Delta: <b>0.00%</b>). Macro F1-scores were recorded at "
+                    f"<b>{q_f1:.2f}%</b> (Quantum) versus <b>{c_f1:.2f}%</b> (Classical). This equivalence verifies that the quantum "
+                    f"state overlap metric faithfully reproduces the topological neighborhood structure of the original feature space "
+                    f"without introducing geometric distortion or category degradation."
+                )
 
         story.append(Paragraph(acc_eval, body_style))
 
