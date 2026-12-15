@@ -1,0 +1,74 @@
+%% TITLE: System Architecture Diagram — Implemented Quantum KNN Platform
+flowchart TB
+    subgraph Client["Presentation Tier — React 18 SPA (Vite + Tailwind CSS + Recharts + Axios, Port 3000)"]
+        direction LR
+        UI1["CustomDatasetStudio<br/>(7-Step Pipeline)"]
+        UI2["Dashboard &amp; Comparison<br/>(Executive KPIs &amp; Charts)"]
+        UI3["Data &amp; Quantum Views<br/>(Explorer, Preprocessing,<br/>Feature Maps, Circuit Viewer)"]
+        UI4["Model Workspaces &amp; XAI<br/>(Classical, Quantum, AH-QKNN,<br/>ExplainableAI, Playground, History)"]
+    end
+
+    subgraph API["Backend HTTP API Layer — Active Primary Runtime: Flask + Flask-CORS (backend/app.py, Port 5000)"]
+        direction LR
+        FlaskBPs["Active Flask Blueprints:<br/>/api/dataset/* (routes_custom_dataset.py)<br/>/api/datasets/* | /api/classical/* | /api/quantum/*<br/>/api/adaptive/* | /api/xai/* | /api/benchmarks/* | /api/predict/*"]
+        LegacyAPI["Legacy / Deprecated Compatibility Layer (Unused Runtime):<br/>backend/main.py (forwards to Flask) &bull; api/fastapi_routes.py (APIRouter)<br/>schemas/dataset_schemas.py (Pydantic BaseModels)"]
+    end
+
+    subgraph Services["Application Services &amp; Pipeline Layer"]
+        direction LR
+        Parser["File Parser<br/>(utils/file_parser.py)"]
+        DS["DatasetService<br/>(dataset_service.py)<br/>Ingestion &amp; Profiling"]
+        Prep["DataPreprocessor &amp; DataManager<br/>(data_preprocessor.py, data_manager.py)<br/>Scaling, Encoding, PCA/ANOVA"]
+        TrainSvc["TrainingService<br/>(training_service.py)<br/>Training &amp; Prediction"]
+        RepGen["ReportGenerator<br/>(pdf_generator.py)<br/>ReportLab PDF Export"]
+    end
+
+    subgraph Core["Core Machine Learning, Quantum &amp; Evaluation Modules (backend/core/)"]
+        direction LR
+        CKNN["Classical KNN<br/>(ClassicalKNNBaseline)<br/>Scikit-Learn KNeighborsClassifier"]
+        QKNN["Quantum Classifiers<br/>(QuantumKNNClassifier,<br/>AdaptiveHybridQKNN)"]
+        QCirc["Quantum Circuits &amp; Similarity<br/>(quantum_circuits.py, QuantumSimilarityEngine)<br/>Z, ZZ, Pauli, Hybrid, Paper-Hybrid"]
+        Eval["Evaluation &amp; XAI<br/>(evaluation.py,<br/>ExplainabilityEngine / SHAP)"]
+    end
+
+    subgraph Infra["Quantum Simulation &amp; Local Persistence (No SQL/NoSQL Database Used)"]
+        direction LR
+        FileStore[("Local File System<br/>data/raw/*.csv &bull; data/uploads/<br/>data/reports/*.pdf &bull; benchmark_results/")]
+        MemStore[("In-Memory Store<br/>DATASET_STORE dict")]
+        Penny["PennyLane default.qubit<br/>Statevector Simulator"]
+    end
+
+    Client -->|"HTTP REST / JSON &amp; Multipart Upload"| API
+    FlaskBPs --> Parser
+    FlaskBPs --> DS
+    FlaskBPs --> Prep
+    FlaskBPs --> TrainSvc
+    FlaskBPs --> RepGen
+    FlaskBPs --> Eval
+
+    Services --> Core
+    Parser --> FileStore
+    DS --> MemStore
+    RepGen --> FileStore
+    Prep --> FileStore
+    QCirc --> Penny
+    QKNN --> QCirc
+
+    classDef ui fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.6px,color:#0f172a
+    classDef api fill:#ecfeff,stroke:#0e7490,stroke-width:1.8px,color:#0f172a
+    classDef legacy fill:#fefce8,stroke:#ca8a04,stroke-width:1.4px,stroke-dasharray:5 5,color:#713f12
+    classDef svc fill:#f0fdf4,stroke:#047857,stroke-width:1.6px,color:#0f172a
+    classDef core fill:#f5f3ff,stroke:#6d28d9,stroke-width:1.6px,color:#0f172a
+    classDef infra fill:#f1f5f9,stroke:#334155,stroke-width:1.6px,color:#0f172a
+
+    class UI1,UI2,UI3,UI4 ui
+    class FlaskBPs api
+    class LegacyAPI legacy
+    class Parser,DS,Prep,TrainSvc,RepGen svc
+    class CKNN,QCirc,QKNN,Eval core
+    class Penny,MemStore,FileStore infra
+    style Client fill:#f8fafc,stroke:#1d4ed8,stroke-width:2px
+    style API fill:#f8fafc,stroke:#0e7490,stroke-width:2px
+    style Services fill:#f8fafc,stroke:#047857,stroke-width:2px
+    style Core fill:#f8fafc,stroke:#6d28d9,stroke-width:2px
+    style Infra fill:#f8fafc,stroke:#334155,stroke-width:2px

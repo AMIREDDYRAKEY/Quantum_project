@@ -1,0 +1,153 @@
+%% TITLE: Class Diagram — Implemented Python Backend Classes & Modules
+classDiagram
+    direction TB
+
+    class DatasetService {
+        +store_dataset(dataset_id, df, filename)$ Dict
+        +get_dataset(dataset_id)$ DataFrame
+        +get_raw_dataset(dataset_id)$ DataFrame
+        +get_session(dataset_id)$ Dict
+        +get_overview(dataset_id)$ Dict
+        +generate_profile(dataset_id)$ Dict
+    }
+
+    class DataManager {
+        +int random_state
+        +Dict configs
+        +list_datasets() List~Dict~
+        +load_dataset(name) DataFrame
+        +clean_and_encode(df, target_col) Tuple
+        +split_and_preprocess(name, test_size, ...) Dict
+        +get_dataset_summary(name) Dict
+    }
+
+    class DataPreprocessor {
+        +configure_and_preprocess(dataset_id, target_col, ...)$ Dict
+    }
+
+    class TrainingService {
+        +train_and_evaluate(dataset_id, k, fmap, ...)$ Dict
+        +predict_single(dataset_id, features, model_type)$ Dict
+        +predict_batch(dataset_id, records)$ Dict
+    }
+
+    class ReportGenerator {
+        +generate_pdf_report(dataset_id, output_dir)$ Path
+    }
+
+    class ClassicalKNNBaseline {
+        +int n_neighbors
+        +str metric
+        +str weights
+        +KNeighborsClassifier model
+        +bool is_fitted
+        +float training_time_ms
+        +float inference_time_ms
+        +fit(X_train, y_train) Self
+        +predict(X_test) ndarray
+        +predict_proba(X_test) ndarray
+        +kneighbors(X_test, n_neighbors) Tuple
+        +evaluate(X_train, y_train, X_test, y_test) Dict
+    }
+
+    class QuantumSimilarityEngine {
+        +str feature_map_name
+        +int n_wires
+        +int depth
+        +Callable feature_map_func
+        +List~int~ wires
+        +Device dev
+        +compute_pair_fidelity(x1, x2, use_inv) float
+        +compute_quantum_distance(x1, x2) float
+        +get_quantum_state(x) ndarray
+        +compute_statevectors(X) ndarray
+        +get_circuit_ascii(sample_features) str
+        +get_circuit_metadata() Dict
+        +compute_fidelity_matrix(X_q, X_tr, states) Tuple
+    }
+
+    class QuantumSimilarityEngine_Shim {
+        <<compat subclass: quantum/qknn_engine.py>>
+        +__init__(feature_map, n_wires, depth)
+    }
+
+    class QuantumKNNClassifier {
+        +str feature_map
+        +int n_neighbors
+        +int n_wires
+        +int depth
+        +QuantumSimilarityEngine engine
+        +ndarray states_train
+        +List~int~ classes
+        +bool is_fitted
+        +fit(X_train, y_train) Self
+        +predict(X_test) ndarray
+        +get_neighbor_details(x_query) Dict
+        +evaluate(X_train, y_train, X_test, y_test) Dict
+    }
+
+    class AdaptiveHybridQKNN {
+        +List~str~ candidate_feature_maps
+        +List~int~ candidate_k
+        +bool weighted
+        +str weighting_scheme
+        +int cv_folds
+        +str best_feature_map
+        +int best_k
+        +Dict cv_results_
+        +List~Dict~ tuning_log_
+        +QuantumSimilarityEngine engine_
+        +fit(X_train, y_train) Self
+        +predict(X_test) ndarray
+        +evaluate(X_train, y_train, X_test, y_test) Dict
+    }
+
+    class ExplainabilityEngine {
+        +explain_classical_model(X_tr, X_te, cols)$ Dict
+        +explain_classical_predictions(model, X_tr, x)$ Dict
+        +compute_quantum_sensitivity(engine, x, X_tr)$ List
+        +explain_quantum_prediction(qknn, x, cols)$ Dict
+        +get_feature_maps_comparison_telemetry(n, d)$ List
+    }
+
+    class evaluation_module {
+        <<module: backend/core/evaluation.py>>
+        +compute_classification_metrics(y_true, y_pred)$ Dict
+        +verify_metric_invariants(metrics, atol)$ Dict
+        +assert_metric_invariants(metrics, atol)$ None
+    }
+
+    class quantum_circuits_module {
+        <<module: backend/core/quantum_circuits.py>>
+        +z_feature_map(features, wires, depth)$
+        +zz_feature_map(features, wires, depth)$
+        +pauli_feature_map(features, wires, depth)$
+        +hybrid_feature_map(features, wires, depth)$
+        +paper_hybrid_feature_map(features, wires, depth)$
+        +get_feature_map(name)$ Callable
+        +get_circuit_ascii(map_name, n_qubits)$ str
+        +get_circuit_metadata(map_name, n_qubits)$ Dict
+    }
+
+    class file_parser_module {
+        <<module: backend/utils/file_parser.py>>
+        +parse_and_store_file(filename, bytes)$ Tuple
+        +save_and_parse_upload(upload)$ Tuple
+    }
+
+    QuantumSimilarityEngine <|-- QuantumSimilarityEngine_Shim
+    QuantumKNNClassifier *-- QuantumSimilarityEngine : engine
+    AdaptiveHybridQKNN *-- QuantumSimilarityEngine : engine_
+    QuantumSimilarityEngine ..> quantum_circuits_module : uses feature maps
+    DataPreprocessor ..> DatasetService : reads & updates
+    TrainingService ..> DatasetService : reads & caches
+    TrainingService ..> QuantumSimilarityEngine : instantiates
+    TrainingService ..> evaluation_module : metrics
+    AdaptiveHybridQKNN ..> ClassicalKNNBaseline : benchmark helper
+    AdaptiveHybridQKNN ..> QuantumKNNClassifier : benchmark helper
+    QuantumKNNClassifier ..> evaluation_module : evaluates
+    AdaptiveHybridQKNN ..> evaluation_module : evaluates
+    ClassicalKNNBaseline ..> evaluation_module : evaluates
+    ExplainabilityEngine ..> QuantumKNNClassifier : inspects
+    ExplainabilityEngine ..> QuantumSimilarityEngine : sensitivity
+    ReportGenerator ..> DatasetService : reads profile

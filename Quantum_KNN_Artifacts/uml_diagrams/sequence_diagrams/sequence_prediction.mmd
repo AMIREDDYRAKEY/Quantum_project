@@ -1,0 +1,36 @@
+%% TITLE: Sequence Diagram — Live Sample Prediction
+sequenceDiagram
+    autonumber
+    actor User as User / Researcher
+    participant UI as React Frontend (Step 6)
+    participant API as Flask API (routes_custom_dataset)
+    participant Train as TrainingService
+    participant Store as DATASET_STORE (Cache)
+    participant CKNN as Classical KNN (Cached)
+    participant QEngine as QuantumSimilarityEngine (PennyLane)
+
+    User->>UI: Adjust feature sliders, select model_type & click Run Live Prediction
+    UI->>API: POST /api/dataset/{id}/predict {features, model_type}
+    API->>API: Validate non-empty features payload
+    API->>Train: predict_single(dataset_id, features, model_type)
+    Train->>Store: get_session(dataset_id)
+
+    alt Dataset not found or models not trained
+        Train-->>API: raise KeyError / ValueError
+        API-->>UI: HTTP 404 / 400 {status: "error", message}
+        UI-->>User: Display prediction error banner
+    else Valid trained session
+        Store-->>Train: preprocessed_data (scaler, selector, medians) & trained_models
+        Train->>Train: Align features, apply cached scaler & selector, map 2*arctan(x)
+
+        Train->>CKNN: predict(reduced_row) and kneighbors(reduced_row)
+        CKNN-->>Train: Classical predicted class and Euclidean distances
+
+        Train->>QEngine: compute_fidelity_matrix(angles_row, X_train_angles, train_states)
+        QEngine-->>Train: Pairwise state fidelities F and quantum distances D_Q = 1 - F
+
+        Train->>Train: Select top-k neighbors, compute weighted voting score & agreement
+        Train-->>API: SinglePrediction dict (predicted_class, score, agreement, neighbors)
+        API-->>UI: HTTP 200 {status: "success", data: prediction}
+        UI-->>User: Display Predicted Class, Voting Score, Agreement & Neighbors Table
+    end

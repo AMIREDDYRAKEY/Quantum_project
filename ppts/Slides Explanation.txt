@@ -1,0 +1,110 @@
+objective 
+---------------
+"The main objective of this project is to investigate the performance of Quantum k-Nearest Neighbour (QKNN) models across multiple datasets using the PennyLane framework, and to understand the working mechanisms of different quantum feature maps (Z, ZZ, Pauli, and Hybrid), including their advantages, limitations, and impact on classification performance."
+
+
+Just for know---
+----
+"PennyLane is an open-source Python framework used for quantum machine learning. In my project, I use PennyLane to build and simulate quantum circuits, implement different quantum feature maps, and investigate the performance of the QKNN classifier."
+
+ PennyLane ante Quantum Machine Learning (QML) applications develop cheyadaniki use chese Python software framework / library.
+
+Simple ga cheppalante, Python lo normal ML models create cheyadaniki Scikit-learn use chestham kada, alage quantum circuits and quantum machine learning models create cheyadaniki PennyLane use chestham.
+
+
+
+Abstarct
+-----------------
+Quantum Machine Learning (QML) is an emerging research field that combines quantum computing with classical machine learning techniques. This project focuses on investigating the working mechanism and classification performance of the Quantum k-Nearest Neighbour (QKNN) model using the PennyLane framework. The study aims to understand how QKNN works, evaluate its performance across multiple datasets, and compare its results with the Classical k-Nearest Neighbour (CKNN) algorithm. Four quantum feature maps are investigated to understand their different approaches to encoding classical data into quantum states.  The models are evaluated using Accuracy, Precision, Recall, and F1-score to analyze classification performance. The study further investigates how different feature maps influence QKNN performance across datasets and examines their advantages and limitations.  
+
+Introduction
+-----------------
+
+The main focus of this research is to investigate the classification performance of Quantum k-Nearest Neighbour (QKNN) through three major aspects. First, the study compares Classical KNN and Quantum KNN using the same datasets and evaluation metrics, including Accuracy, Precision, Recall, and F1-score. Second, it investigates four quantum feature maps, namely Z, ZZ, Pauli, and Hybrid, to identify how different feature-map approaches influence QKNN classification performance. Finally, the study analyzes QKNN across multiple datasets, including Iris, Wine, Rain, and Indian Liver Patient datasets, to understand how its performance varies with different datasets and feature maps. These comparisons help examine the effectiveness, consistency, and limitations of QKNN for classification tasks.
+
+Just for know
+----------------
+1. Classical KNN vs Quantum KNN comparison
+* Same datasets ni Classical KNN (CKNN) ki input isthav.
+* Ave datasets ni Quantum KNN (QKNN) ki input isthav.
+* Rendu models performance compare chesthav.
+* Accuracy, Precision, Recall, F1-score check chesthav.
+Research question: Classical KNN tho compare chesthe QKNN performance ela undi?
+2. QKNN lo four Feature Maps comparison
+QKNN lo four different feature maps use chesthav:
+* Z
+* ZZ
+* Pauli
+* Hybrid
+Prathi feature map tho QKNN run chesi results compare chesthav.
+
+Research question: Ee four feature maps lo ye feature map better classification results isthundi?
+3. QKNN performance analysis across multiple datasets
+Iris, Wine, Rain, Indian Liver Patient lanti datasets meeda QKNN experiments chesthav.
+* Different datasets lo results ela change avuthunnayi?
+* Ye feature map ye dataset meeda better ga perform chesthundi?
+* QKNN performance consistent ga undha?
+Research question: Different datasets meeda QKNN performance ela vary avuthundi? edi nenu introduction lo cheptha bro
+
+
+
+Existing system
+-----------------
+
+IN exissting system based on base paper they have already inivistaged to perfom on using multiple datsets by using sevarel models such as Quantum support vector machine QSVM,Quantum neural network QNN with using sevreal indivdual feature maps so they identified based on dateseta and feature maps the performance should be changed so they sevaral limtions such as next slide
+
+
+Limitations----
+
+Proposed SYsytem
+------------------
+
+In our project, we extended the base paper's methodology by developing an interactive Quantum KNN classification platform using PennyLane and Scikit-learn. Users can upload datasets and compare the performance of Classical KNN and Quantum KNN models. The platform compares the performance of Z, ZZ, Pauli, and Hybrid feature maps across different datasets and displays the results through graphs. In addition to Accuracy, Precision, Recall, and F1-score, we implemented execution time comparison, confusion matrix visualization, and new-input prediction features. Users can also change the K value using an interactive slider and manually test different K values. Automatic best-K comparison is partially implemented. Currently, our project uses the noiseless default.qubit simulator, and quantum noise impact analysis has not yet been implemented.
+
+Just For know 
+----------------
+
+Mana project lo base paper methodology ni extend chesthu, PennyLane and Scikit-learn use chesi interactive Quantum KNN classification platform develop chesanu. User datasets upload chesi, Classical KNN and Quantum KNN rendu models ni compare cheyochu. Z, ZZ, Pauli, Hybrid feature maps performance ni different datasets meeda compare chesi graphs lo display chesthanu. Alage Accuracy, Precision, Recall, F1-score tho paatu execution time comparison, confusion matrix, new-input prediction features implement chesanu. K value ni slider dwara change chesi different values tho manual ga test cheyochu. Automatic best-K comparison partial ga undi. Present implementation lo noiseless default.qubit simulator use chesthunnanu; quantum noise impact analysis inka implement cheyyaledu.
+
+
+
+1. Existing System (Base IEEE Paper)
+---------------------------------------
+- Researchers Quantum Machine Learning approaches like QSVM, QNN, QCNN, and QKNN ni discuss chesaru.
+- Main experiment lo Quantum KNN (QKNN) classifier ni PennyLane framework tho investigate chesaru.
+- Four datasets use chesaru:
+  - Iris
+  - Wine
+  - Rain
+  - Indian Liver Patient
+- Four quantum feature maps investigate chesaru:
+  - Z Feature Map
+  - ZZ Feature Map
+  - Pauli Feature Map
+  - Hybrid Feature Map
+- Dataset and feature map batti QKNN performance change avuthundo analyze chesaru.
+- Accuracy, Precision, Recall, F1-score metrics tho evaluate chesaru.
+- PennyLane default.qubit simulator use chesaru. Quantum_KNN_Project_With_Architecture_Image (1).pdf
+
+
+New Features Added in Our Implementation
+--------------------------------------------
+1. Classical KNN vs Quantum KNN Comparison: Rendu models performance ni direct ga compare chese feature add chesanu.
+
+2. Execution Time Comparison: CKNN and QKNN models execution time ni compare chese feature add chesanu.
+
+3. Confusion Matrix: Models classification results ni confusion matrix format lo visualize chesanu.
+
+4. Interactive Feature-map Graphs: Different datasets lo Z, ZZ, Pauli, Hybrid feature maps performance ni graphs lo compare chese feature add chesanu.
+
+5. New Input Prediction: User new input values enter chesthe, CKNN and QKNN predictions display chese feature implement chesanu.
+
+6. Interactive K-value Slider: K value ni slider dwara change chesi different K values tho manually test chese option add chesanu.
+
+Main contribution: Existing QKNN research ni interactive platform ga develop chesi, Classical vs Quantum comparison, execution-time analysis, confusion matrix, and new-input prediction features add chesanu.
+
+
+Adavtanges ------
+
+Software and hawrdware reuqirements--------
+

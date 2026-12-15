@@ -1,0 +1,46 @@
+%% TITLE: Use Case Diagram — Quantum k-NN Classification Platform
+flowchart LR
+    User(["👤 Researcher / End User"])
+    Sim(["⚙️ PennyLane default.qubit<br/>Statevector Simulator"])
+
+    subgraph Platform["Quantum k-NN Classification Platform"]
+        direction TB
+        UC1(["UC1: Upload Dataset<br/>(CSV / XLSX / XLS or Sample)"])
+        UC2(["UC2: Analyze Dataset<br/>(Profile, Stats, Task & Balance)"])
+        UC3(["UC3: Configure Classification<br/>(Target, Features, Qubits, Split)"])
+        UC4(["UC4: Train Classical KNN<br/>(Scikit-Learn Euclidean Baseline)"])
+        UC5(["UC5: Train Quantum KNN<br/>(Z, ZZ, Pauli, Hybrid Feature Maps)"])
+        UC9(["UC9: Optimize AH-QKNN & XAI<br/>(3-Fold CV, SHAP, Gradients)"])
+        UC6(["UC6: Compare Models<br/>(Benchmark Matrix & Charts)"])
+        UC7(["UC7: Predict Class<br/>(Single / Batch + Neighbor Fidelity)"])
+        UC8(["UC8: Generate Report<br/>(ReportLab PDF Research Dossier)"])
+
+        UC3 -.->|"&laquo;include&raquo;"| UC2
+        UC6 -.->|"&laquo;include&raquo;"| UC4
+        UC6 -.->|"&laquo;include&raquo;"| UC5
+        UC7 -.->|"&laquo;include&raquo;"| UC5
+        UC8 -.->|"&laquo;include&raquo;"| UC6
+        UC9 -.->|"&laquo;extend&raquo;"| UC5
+    end
+
+    User --- UC1
+    User --- UC2
+    User --- UC3
+    User --- UC4
+    User --- UC5
+    User --- UC6
+    User --- UC7
+    User --- UC8
+    User --- UC9
+
+    UC5 --- Sim
+    UC9 --- Sim
+    UC7 --- Sim
+
+    classDef actor fill:#eff6ff,stroke:#1d4ed8,stroke-width:2px,color:#0f172a,font-weight:bold
+    classDef usecase fill:#ffffff,stroke:#0f766e,stroke-width:1.8px,color:#0f172a
+    classDef ext fill:#f0fdf4,stroke:#047857,stroke-width:1.6px,color:#0f172a
+    class User,Sim actor
+    class UC1,UC2,UC3,UC4,UC5,UC6,UC7,UC8 usecase
+    class UC9 ext
+    style Platform fill:#f8fafc,stroke:#334155,stroke-width:2px

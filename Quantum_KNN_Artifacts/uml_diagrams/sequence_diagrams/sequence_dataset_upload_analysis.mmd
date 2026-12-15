@@ -1,0 +1,37 @@
+%% TITLE: Sequence Diagram — Dataset Upload and Analysis
+sequenceDiagram
+    autonumber
+    actor User as User / Researcher
+    participant UI as React Frontend (CustomDatasetStudio)
+    participant API as Flask API (routes_custom_dataset)
+    participant Parser as File Parser (file_parser.py)
+    participant DS as DatasetService (dataset_service.py)
+    participant Store as DATASET_STORE & data/uploads
+
+    User->>UI: Select dataset file (CSV, XLSX, XLS)
+    UI->>API: POST /api/dataset/upload (multipart/form-data)
+    API->>Parser: parse_and_store_file(filename, file_bytes)
+
+    alt Invalid extension, size > 50 MB, or empty DataFrame
+        Parser-->>API: raise ValueError(message)
+        API-->>UI: HTTP 400 {status: "error", message}
+        UI-->>User: Display upload validation error
+    else Valid dataset file
+        Parser->>Store: Save dataset_id_filename to data/uploads/
+        Parser-->>API: (dataset_id, df, clean_filename)
+        API->>DS: store_dataset(dataset_id, df, filename)
+        DS->>DS: detect_empty_columns(df) and drop 100% NaN columns
+        DS->>Store: Store raw_df, cleaned df, excluded_columns
+        DS->>DS: get_overview(dataset_id)
+        DS-->>API: DatasetOverview dict
+        API-->>UI: HTTP 200 {status: "success", data: overview}
+
+        UI->>API: GET /api/dataset/{dataset_id}/profile
+        API->>DS: generate_profile(dataset_id)
+        DS->>Store: Read cleaned df and metadata
+        DS->>DS: Compute descriptive stats, IQR outliers, histograms, correlation matrix
+        DS->>DS: analyze_class_balance(target_dist) and detect Classification task
+        DS-->>API: DatasetProfile dict
+        API-->>UI: HTTP 200 {status: "success", data: profile}
+        UI-->>User: Render Step 2 Dashboard (KPIs, Task, Balance, Stats, Preview)
+    end

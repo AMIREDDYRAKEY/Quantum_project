@@ -1,0 +1,45 @@
+%% TITLE: Sequence Diagram — Model Training and Comparison
+sequenceDiagram
+    autonumber
+    actor User as User / Researcher
+    participant UI as React Frontend (CustomDatasetStudio)
+    participant API as Flask API (routes_custom_dataset)
+    participant Prep as DataPreprocessor
+    participant Train as TrainingService
+    participant CKNN as Classical KNN (Scikit-Learn)
+    participant QEngine as QuantumSimilarityEngine (PennyLane)
+    participant Eval as Evaluation Module
+
+    User->>UI: Configure target, features, qubits, split and scaler (Step 3)
+    UI->>API: POST /api/dataset/{id}/configure
+    API->>Prep: configure_and_preprocess(dataset_id, target_column, ...)
+    Prep->>Prep: Impute missing, encode categoricals, stratified sampling & 80:20 split
+    Prep->>Prep: Fit scaler on X_train only, apply ANOVA/MI/PCA, map 2*arctan(x)
+    Prep-->>API: DatasetConfigurationInfo (invalidates prior training cache)
+    API-->>UI: HTTP 200 {status: "success", data: config_info}
+
+    User->>UI: Set k, feature_map & weighted_voting, then click Train (Step 4)
+    UI->>API: POST /api/dataset/{id}/train
+    API->>Train: train_and_evaluate(dataset_id, k, feature_map, weighted_voting)
+
+    Train->>CKNN: KNeighborsClassifier(k, euclidean).fit(X_train_reduced, y_train)
+    CKNN-->>Train: c_preds on X_test_reduced
+    Train->>Eval: compute_classification_metrics(y_test, c_preds, classes)
+    Eval-->>Train: c_metrics (accuracy, macro/weighted P/R/F1, confusion matrix)
+
+    loop For fmap in [z, zz, pauli, hybrid, paper_hybrid]
+        Train->>QEngine: QuantumSimilarityEngine(fmap, n_wires, depth=1)
+        QEngine-->>Train: Circuit metadata and ASCII diagram
+        Train->>QEngine: get_quantum_state(X_train_angles[i])
+        QEngine-->>Train: Cached training statevectors (default.qubit)
+        Train->>QEngine: compute_fidelity_matrix(X_test_angles, X_train_angles, states_train)
+        QEngine-->>Train: Fidelities F and Quantum Distances (1 - F)
+        Train->>Train: Top-k neighbor selection and fidelity-weighted voting
+        Train->>Eval: compute_classification_metrics(y_test, q_preds, classes)
+        Eval-->>Train: q_models[fmap] metrics
+    end
+
+    Train->>Train: Build comparison_table, hybrid_analysis & cache in DATASET_STORE
+    Train-->>API: TrainingResults payload
+    API-->>UI: HTTP 200 {status: "success", data: results}
+    UI-->>User: Render Step 5 (Score Cards, Benchmark Matrix, BarChart, Confusion Matrix)

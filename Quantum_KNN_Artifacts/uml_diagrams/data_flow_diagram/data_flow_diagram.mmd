@@ -1,0 +1,52 @@
+%% TITLE: Data Flow Diagram (Level 1) — Quantum KNN Classification Pipeline
+flowchart LR
+    User["👤 User / Researcher"]
+
+    P1(["1.0 Upload &amp;<br/>Validate File"])
+    P2(["2.0 Profile &amp;<br/>Detect Task"])
+    P3(["3.0 Configure &amp;<br/>Preprocess Data"])
+    P4(["4.0 Train Classical<br/>&amp; Quantum KNN"])
+    P5(["5.0 Evaluate &amp;<br/>Compare Models"])
+    P6(["6.0 Predict Class<br/>(Single / Batch)"])
+    P7(["7.0 Generate<br/>PDF Report"])
+
+    D1[("D1: File Storage<br/>data/raw &amp; data/uploads")]
+    D2[("D2: Session Store<br/>DATASET_STORE (Memory)")]
+    D3[("D3: Report Storage<br/>data/reports/*.pdf")]
+
+    User -->|"Raw CSV / XLSX / XLS"| P1
+    P1 -->|"Validated File Bytes"| D1
+    P1 -->|"Cleaned DataFrame &amp; Excluded Cols"| D2
+    P1 -->|"Dataset Overview JSON"| User
+
+    D2 -->|"Cleaned DataFrame"| P2
+    P2 -->|"Stats, Correlations, Task &amp; Balance"| D2
+    P2 -->|"Dataset Profile JSON"| User
+
+    User -->|"Target, Features, Qubits, Split, Tier"| P3
+    D2 -->|"Cleaned DataFrame"| P3
+    P3 -->|"Scaled Splits, PCA/ANOVA &amp; Angles [-pi, pi]"| D2
+    P3 -->|"Preprocessing Summary JSON"| User
+
+    D2 -->|"X_train/X_test Angles &amp; y_train/y_test"| P4
+    P4 -->|"Fitted Classical KNN &amp; Quantum Statevectors"| D2
+    P4 -->|"Predictions &amp; State Fidelities"| P5
+
+    P5 -->|"Metrics, Confusion Matrices &amp; Deltas"| D2
+    P5 -->|"5/6-Model Comparison Table &amp; Charts"| User
+
+    User -->|"New Sample Feature Vector"| P6
+    D2 -->|"Cached Scaler, Selector &amp; Train States"| P6
+    P6 -->|"Predicted Class, Fidelity &amp; Neighbors"| User
+
+    User -->|"Request PDF Dossier"| P7
+    D2 -->|"Profile, Config, Benchmark Results &amp; Circuits"| P7
+    P7 -->|"Compiled Research PDF"| D3
+    D3 -->|"Downloadable PDF Stream"| User
+
+    classDef entity fill:#eff6ff,stroke:#1d4ed8,stroke-width:2px,color:#0f172a,font-weight:bold
+    classDef proc fill:#f0fdf4,stroke:#047857,stroke-width:1.8px,color:#0f172a
+    classDef store fill:#fefce8,stroke:#b45309,stroke-width:1.8px,color:#0f172a
+    class User entity
+    class P1,P2,P3,P4,P5,P6,P7 proc
+    class D1,D2,D3 store

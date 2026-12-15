@@ -1,0 +1,54 @@
+%% TITLE: Activity Diagram — End-to-End Quantum KNN Classification Workflow
+flowchart TD
+    Start((" "))
+    Upload(["Upload Dataset<br/>(CSV / XLSX / XLS or Load Sample)"])
+    Validate["Validate File Format, Size (&le;50 MB) &amp; Non-Empty Rows<br/>(file_parser.parse_and_store_file)"]
+    D1{"Valid<br/>Dataset?"}
+    ErrInvalid(["Return HTTP 400:<br/>Invalid or Empty Dataset"])
+
+    Store["Store Cleaned DataFrame &amp; Exclude 100% Empty Columns<br/>(DatasetService.store_dataset)"]
+    Analyze["Analyze Data &amp; Generate Profile<br/>(Stats, Correlation Matrix, Outliers, Class Balance)"]
+    D2{"Supported<br/>Task?<br/>(&ge;2 Classes)"}
+    ErrTask(["Flag Unsupported Task / Limitation<br/>(e.g., Regression or &lt;2 Classes)"])
+
+    SelectTarget["Select Target Column &amp; Configure<br/>(Features, Qubits 2-8, Split Ratio, Scaler, Sampling Tier)"]
+    D3{"Valid Target<br/>Column?"}
+    ErrTarget(["Return HTTP 400:<br/>Missing or 100% NaN Target"])
+
+    Preprocess["Preprocess Data (DataPreprocessor)<br/>Impute Missing, Encode Categoricals, Stratified Split,<br/>Fit Scaler on X_train Only, ANOVA/MI/PCA, 2&middot;arctan(x)"]
+    D4{"Preprocessing<br/>Succeeded?"}
+    ErrPre(["Return HTTP 400:<br/>Preprocessing Failure"])
+
+    Train["Train Models (TrainingService)<br/>Classical KNN + PennyLane QKNN<br/>(Z, ZZ, Pauli, Hybrid, Paper-Hybrid)"]
+    D5{"Training<br/>Succeeded?"}
+    ErrTrain(["Return HTTP 400/500:<br/>Model Training Failure"])
+
+    Evaluate["Evaluate Metrics &amp; Confusion Matrices<br/>(Accuracy, Macro/Weighted P/R/F1, Metric Invariants)"]
+    Compare["Compare Classical vs. Quantum Results<br/>(Benchmark Matrix, Hybrid Deltas &amp; Charts)"]
+    Predict["Predict Class for New Sample(s)<br/>(Fidelity-Weighted Quantum &amp; Classical Voting)"]
+    Report["Generate Official PDF Report<br/>(ReportGenerator via ReportLab)"]
+    EndOK(((" ")))
+    EndErr(((" ")))
+
+    Start --> Upload --> Validate --> D1
+    D1 -- "No (Invalid dataset)" --> ErrInvalid --> EndErr
+    D1 -- "Yes" --> Store --> Analyze --> D2
+    D2 -- "No (Unsupported task)" --> ErrTask --> EndErr
+    D2 -- "Yes" --> SelectTarget --> D3
+    D3 -- "No (Missing target column)" --> ErrTarget --> EndErr
+    D3 -- "Yes" --> Preprocess --> D4
+    D4 -- "No (Preprocessing failure)" --> ErrPre --> EndErr
+    D4 -- "Yes" --> Train --> D5
+    D5 -- "No (Model training failure)" --> ErrTrain --> EndErr
+    D5 -- "Yes" --> Evaluate --> Compare --> Predict --> Report --> EndOK
+
+    classDef startNode fill:#0f172a,stroke:#0f172a,color:#0f172a
+    classDef endNode fill:#ffffff,stroke:#0f172a,stroke-width:3px,color:#0f172a
+    classDef action fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.6px,color:#0f172a
+    classDef decision fill:#fefce8,stroke:#b45309,stroke-width:1.8px,color:#0f172a
+    classDef errorNode fill:#fef2f2,stroke:#dc2626,stroke-width:1.6px,color:#991b1b
+    class Start startNode
+    class EndOK,EndErr endNode
+    class Upload,Validate,Store,Analyze,SelectTarget,Preprocess,Train,Evaluate,Compare,Predict,Report action
+    class D1,D2,D3,D4,D5 decision
+    class ErrInvalid,ErrTask,ErrTarget,ErrPre,ErrTrain errorNode
