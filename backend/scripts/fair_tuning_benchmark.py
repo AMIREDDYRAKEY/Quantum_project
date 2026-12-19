@@ -269,7 +269,16 @@ def main():
 
     os.makedirs(OUT_DIR, exist_ok=True)
     models = ["classical_default", "quantum_default", "classical_tuned", "quantum_tuned"]
-    all_rows, summary = [], []
+    folds_path = os.path.join(OUT_DIR, "fair_tuning_folds.csv")
+    summary_path = os.path.join(OUT_DIR, "fair_tuning_summary.json")
+    # Results are merged per dataset, so the benchmark can be run in batches.
+    all_rows = pd.read_csv(folds_path).to_dict("records") if os.path.exists(folds_path) else []
+    summary = json.load(open(summary_path)) if os.path.exists(summary_path) else []
+
+    def save():
+        pd.DataFrame(all_rows).to_csv(folds_path, index=False)
+        with open(summary_path, "w") as fh:
+            json.dump(summary, fh, indent=2, default=float)
 
     for name, (X, y) in load_datasets(args.datasets).items():
         n_classes = int(y.max()) + 1
@@ -277,6 +286,8 @@ def main():
         skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=args.seed)
         t0 = time.perf_counter()
         fold_res = []
+        all_rows = [r for r in all_rows if r["dataset"] != name]
+        summary = [r for r in summary if r["dataset"] != name]
         for f, (tr, te) in enumerate(skf.split(X, y)):
             r = run_fold(X[tr], y[tr], X[te], y[te], n_classes, args.seed + f)
             fold_res.append(r)
@@ -298,15 +309,13 @@ def main():
         row["ties"] = int((qt == ct).sum())
         row["quantum_selected"] = [fr["quantum_tuned"]["config"] for fr in fold_res]
         summary.append(row)
+        save()
         print(f"{name:22s} classical(def)={row['classical_default_acc']:.4f} "
               f"quantum(def)={row['quantum_default_acc']:.4f} | "
               f"classical(tuned)={row['classical_tuned_acc']:.4f} "
               f"quantum(tuned)={row['quantum_tuned_acc']:.4f} "
               f"gap={row['tuned_gap']:+.4f}  [{time.perf_counter() - t0:.0f}s]", flush=True)
 
-    pd.DataFrame(all_rows).to_csv(os.path.join(OUT_DIR, "fair_tuning_folds.csv"), index=False)
-    with open(os.path.join(OUT_DIR, "fair_tuning_summary.json"), "w") as fh:
-        json.dump(summary, fh, indent=2, default=float)
     print(f"\nSaved results to {OUT_DIR}")
 
 
