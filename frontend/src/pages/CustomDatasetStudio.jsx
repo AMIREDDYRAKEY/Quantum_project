@@ -1892,50 +1892,198 @@ export default function CustomDatasetStudio() {
               );
             })()}
 
-            {/* Descriptive Empirical Evaluation Narrative Card */}
+            {/* Descriptive Evaluation: plain-English explanation of the dataset and the analysis */}
+            {(() => {
+              const evalCfg = results.evaluation_configuration || {};
+              const adaptiveCfg = evalCfg.adaptive_selected_config || {};
+              const isAdaptive = results.feature_map === 'adaptive';
+              const qAcc = (results.quantum_knn?.accuracy ?? 0) * 100;
+              const cAcc = (results.classical_knn?.accuracy ?? 0) * 100;
+              const qF1 = (results.quantum_knn?.f1_macro ?? 0) * 100;
+              const cF1 = (results.classical_knn?.f1_macro ?? 0) * 100;
+              const trainRows = configInfo?.train_samples;
+              const testRows = configInfo?.test_samples;
+              const qCorrect = testRows ? Math.round((qAcc / 100) * testRows) : null;
+              const cCorrect = testRows ? Math.round((cAcc / 100) * testRows) : null;
+              const diff = qAcc - cAcc;
+              const usedFeatures = results.selected_features || configInfo?.selected_feature_names || [];
+              const origFeatureCount = configInfo?.original_feature_count ?? Math.max((overview?.total_columns || 1) - 1, usedFeatures.length);
+              const encodedCols = configInfo?.categorical_features_encoded || [];
+              const missing = overview?.missing_value_count ?? 0;
+              const duplicates = overview?.duplicate_record_count ?? 0;
+              const excluded = overview?.excluded_columns || [];
+              const imbalance = configInfo?.imbalance_info || evalCfg.imbalance_info;
+              const usedRows = configInfo?.total_samples;
+              const sampled = usedRows && overview?.total_rows && usedRows < overview.total_rows;
+              const testPct = Math.round((evalCfg.test_size ?? testSize) * 100);
+              const scaleText = (configInfo?.scale_method || scaleMethod) === 'minmax'
+                ? 'Min-Max scaling (every column squeezed into the same range, -1 to 1)'
+                : 'Standard scaling (every column shifted to an average of 0 and a spread of 1)';
+              const voteText = { uniform: 'every neighbour gets an equal vote', fidelity: 'neighbours with higher fidelity get a bigger vote', inverse_distance: 'closer neighbours get a bigger vote' };
+              const selectionText = {
+                f_classif: 'the ANOVA F-test, which scores how well each feature on its own separates the classes',
+                mutual_info: 'mutual information, which scores how much each feature tells us about the class',
+                pca: 'PCA, which combines the original features into a smaller number of new summary features',
+              }[featureSelectionMethod] || 'a feature-scoring method';
+              const mapText = {
+                z: 'Z map: each feature rotates its own qubit; the qubits do not interact',
+                zz: 'ZZ map: features rotate the qubits, then neighbouring qubits interact (entanglement), so pairs of features are combined',
+                pauli: 'Pauli map: each feature rotates its qubit around the X, Y and Z axes, then neighbouring qubits are linked',
+                hybrid: 'Hybrid map: the Z, ZZ and Pauli steps applied one after another',
+                paper_hybrid: 'Paper Hybrid map: the exact Z → ZZ → Pauli chain from the reference IEEE paper',
+              };
+              const chosenMap = (isAdaptive ? adaptiveCfg.feature_map : results.feature_map) || 'hybrid';
+              const qK = isAdaptive ? (adaptiveCfg.k ?? results.quantum_knn?.k) : (results.quantum_knn?.k ?? results.k);
+              const Step = ({ n, title, children }) => (
+                <div className="flex gap-3">
+                  <div className="flex-shrink-0 h-6 w-6 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold flex items-center justify-center">{n}</div>
+                  <div className="space-y-1">
+                    <p className="font-bold text-white">{title}</p>
+                    <div className="text-slate-300">{children}</div>
+                  </div>
+                </div>
+              );
 
-            {/* Descriptive Empirical Evaluation Narrative Card */}
-            <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-slate-900 via-slate-900/90 to-slate-900 p-6 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4" /> Descriptive Evaluation Narrative: How this Dataset was Analyzed
-                </h4>
-                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${accuracyDelta >= 0 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
-                  {higherModel.includes('Tie')
-                    ? higherModel
-                    : `${higherModel} Leads (${accuracyDelta >= 0 ? `+${accuracyDelta.toFixed(1)}%` : `${accuracyDelta.toFixed(1)}%`})`}
-                </span>
-              </div>
+              return (
+                <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-slate-900 via-slate-900/90 to-slate-900 p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4" /> Descriptive Evaluation: How this Dataset was Analyzed (in simple words)
+                    </h4>
+                    <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${accuracyDelta >= 0 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
+                      {higherModel.includes('Tie')
+                        ? higherModel
+                        : `${higherModel} Leads (${accuracyDelta >= 0 ? `+${accuracyDelta.toFixed(1)}%` : `${accuracyDelta.toFixed(1)}%`})`}
+                    </span>
+                  </div>
 
-              <div className="space-y-2.5 text-xs text-slate-300 leading-relaxed">
-                <p>
-                  <strong>Empirical Performance on {dsContext.title}:</strong> On this {dsContext.domain.toLowerCase()} dataset, 
-                  Quantum KNN attained a test accuracy of <strong className="text-emerald-400">{(results.quantum_knn.accuracy * 100).toFixed(1)}%</strong> and 
-                  Macro F1-score of <strong className="text-white">{(results.quantum_knn.f1_macro * 100).toFixed(1)}%</strong> across the held-out test samples, 
-                  compared to <strong className="text-indigo-400">{(results.classical_knn.accuracy * 100).toFixed(1)}%</strong> achieved by Scikit-Learn's classical KNN baseline.
-                </p>
+                  {/* Part 1: The dataset */}
+                  <div className="space-y-2 text-xs leading-relaxed">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">1. About this dataset</p>
+                    <p className="text-slate-300">
+                      The file <strong className="text-white">{overview?.filename || datasetId}</strong> comes from the area of{' '}
+                      <strong className="text-white">{dsContext.domain}</strong>. Each row is one example, and the goal is to predict the column{' '}
+                      <strong className="text-cyan-300">{results.target_column}</strong>, which has{' '}
+                      <strong className="text-white">{results.classes.length} possible answers (classes)</strong>.
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        ['Total rows', overview?.total_rows ?? '--'],
+                        ['Rows used', usedRows ?? '--'],
+                        ['Input columns', origFeatureCount],
+                        ['Classes', results.classes.length],
+                        ['Missing values', missing],
+                        ['Duplicate rows', duplicates],
+                        ['Rows to learn from', trainRows ?? '--'],
+                        ['Rows held back to test', testRows ?? '--'],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-wider text-slate-500">{label}</p>
+                          <p className="text-sm font-bold text-white font-mono">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {dsContext.classBreakdown?.length > 0 && (
+                      <p className="text-slate-300">
+                        <strong className="text-white">How many rows each class has:</strong>{' '}
+                        {dsContext.classBreakdown.map((c) => `${c.className} = ${c.count}${c.pct ? ` (${c.pct})` : ''}`).join(', ')}.{' '}
+                        {imbalance?.is_imbalanced
+                          ? `The classes are not balanced (the largest class "${imbalance.majority_class}" has about ${Number(imbalance.imbalance_ratio).toFixed(1)}× more rows than the smallest "${imbalance.minority_class}"), so accuracy alone can look better than it really is; that is why the F1-score is also shown.`
+                          : 'The classes are reasonably balanced, so accuracy is a fair way to judge the models.'}
+                      </p>
+                    )}
+                    <p className="text-slate-300">
+                      <strong className="text-white">Columns used for prediction:</strong>{' '}
+                      {usedFeatures.length > 0 ? usedFeatures.join(', ') : '--'}
+                      {usedFeatures.length < origFeatureCount ? ` (${usedFeatures.length} of the ${origFeatureCount} input columns).` : '.'}
+                      {excluded.length > 0 && ` The column(s) ${excluded.join(', ')} were left out because they were empty or unusable.`}
+                      {sampled && ` To keep the quantum simulation fast, a sample of ${usedRows} rows out of ${overview.total_rows} was used, keeping the same class proportions.`}
+                    </p>
+                  </div>
 
-                <p>
-                  <strong>Why Quantum KNN Formed These Boundaries:</strong> By transforming continuous features into rotation angles 
-                  <code className="text-cyan-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-800 font-mono">θ = 2·arctan(x)</code> and applying 
-                  the <strong className="text-white">{results.feature_map === 'adaptive' ? `Adaptive Hybrid (${(results.quantum_knn?.feature_map || 'hybrid').toUpperCase()}, k=${results.quantum_knn?.k})` : results.feature_map.toUpperCase()}</strong> feature map, the quantum circuit constructs a 
-                  multi-qubit entangled state vector in a <strong className="text-cyan-300">{results.qubits_used}-qubit Hilbert space (2^{results.qubits_used} = {2**results.qubits_used} dimensions)</strong>. 
-                  Nearest neighbors were identified not by standard Euclidean distance, but via quantum state overlap fidelity 
-                  <code className="text-indigo-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-800 font-mono">F = |⟨ψ|φ⟩|²</code>. 
-                  {accuracyDelta > 0 
-                    ? ` This allowed the quantum model to isolate entangled feature co-dependencies that classical Euclidean geometry struggled to separate.`
-                    : accuracyDelta === 0
-                    ? ` This indicates that quantum state fidelity overlap preserved the natural topological geometry of the dataset with zero degradation.`
-                    : ` For this dataset's localized density distributions, classical Euclidean linear geometry provided sharper margins than bounded trigonometric state overlaps.`}
-                </p>
+                  {/* Part 2: Step-by-step method */}
+                  <div className="space-y-3 text-xs leading-relaxed">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">2. How the analysis was done, step by step</p>
+                    <Step n={1} title="Cleaning the data">
+                      {encodedCols.length > 0
+                        ? `Text columns (${encodedCols.join(', ')}) were turned into numbers, because both models can only work with numbers. `
+                        : 'All input columns were already numbers. '}
+                      {missing > 0 ? `The ${missing} missing values were filled in (numbers with a typical value from the training rows, text with the most common value). ` : 'There were no missing values to fix. '}
+                      Then every column was put on the same scale using {scaleText}. This stops a column with big numbers (like income) from drowning out a column with small numbers (like pH).
+                      The scaling was learned from the training rows only, so the test rows stayed completely unseen.
+                    </Step>
+                    <Step n={2} title="Choosing the most useful columns">
+                      The quantum circuit uses one qubit per column, and simulating many qubits is slow. So the{' '}
+                      <strong className="text-white">{usedFeatures.length} most useful columns</strong> were picked using {selectionText}.
+                      These {usedFeatures.length} columns become <strong className="text-white">{results.qubits_used} qubits</strong>.
+                    </Step>
+                    <Step n={3} title="Splitting into learning and testing rows">
+                      The data was split into <strong className="text-white">{trainRows ?? '--'} rows for learning</strong> and{' '}
+                      <strong className="text-white">{testRows ?? '--'} rows for testing</strong> ({testPct}% held back). The split keeps the same
+                      class proportions in both parts (stratified). The test rows are never shown to the models while they learn; they are only used
+                      at the end to check how well each model works on new data.
+                    </Step>
+                    <Step n={4} title="Classical KNN (the normal model)">
+                      KNN means “K-Nearest Neighbours”. To predict a test row, it finds the{' '}
+                      <strong className="text-white">{results.k} most similar rows</strong> in the learning data using normal straight-line
+                      (Euclidean) distance, and those neighbours vote on the answer. This is the standard model from scikit-learn, used as the baseline.
+                    </Step>
+                    <Step n={5} title="Quantum KNN (the quantum model)">
+                      It works the same way, but similarity is measured differently. Each row's values are turned into rotation angles{' '}
+                      (<code className="text-cyan-300 bg-slate-950 px-1 rounded font-mono">θ = 2·arctan(x)</code>) and fed into a quantum circuit
+                      (simulated with PennyLane), which turns the row into a <strong className="text-white">quantum state</strong>. Two rows are
+                      “close” if their quantum states overlap a lot. This overlap is called <strong className="text-white">fidelity</strong>: 1 means
+                      identical, 0 means completely different. The <strong className="text-white">{qK} rows</strong> with the highest fidelity then vote.
+                      <br />
+                      Circuit used: <strong className="text-cyan-300">{mapText[chosenMap] || chosenMap.toUpperCase()}</strong>.
+                      {isAdaptive && (
+                        <> Because <strong className="text-white">Adaptive</strong> mode was selected, the system tried several circuits
+                        (Z, ZZ, Pauli, Hybrid), several values of K and several rotation strengths, testing each with 3-fold cross-validation on the
+                        <strong className="text-white"> learning rows only</strong>, and kept the best one: circuit{' '}
+                        <strong className="text-white">{(adaptiveCfg.feature_map || '--').toUpperCase()}</strong>, K ={' '}
+                        <strong className="text-white">{adaptiveCfg.k ?? '--'}</strong>, rotation strength{' '}
+                        <strong className="text-white">{adaptiveCfg.gamma ?? '--'}</strong>
+                        {adaptiveCfg.weighting_scheme ? <>, and voting where <strong className="text-white">{voteText[adaptiveCfg.weighting_scheme] || adaptiveCfg.weighting_scheme}</strong></> : null}.</>
+                      )}
+                    </Step>
+                    <Step n={6} title="Scoring both models">
+                      Both models predicted the same {testRows ?? '--'} test rows. <strong className="text-white">Accuracy</strong> is the percentage
+                      they got right. <strong className="text-white">F1-score</strong> also checks that every class is predicted well, not only the
+                      biggest one.
+                    </Step>
+                  </div>
 
-                <p>
-                  <strong>Practical Domain Takeaway:</strong> For practical applications in <strong className="text-white">{dsContext.domain}</strong>, 
-                  the model provides robust confidence across target classes ({results.classes.join(', ')}). In production on a physical Quantum Processing Unit (QPU), 
-                  the state overlap fidelity would be evaluated in constant time via quantum swap tests without classical simulation overhead.
-                </p>
-              </div>
-            </div>
+                  {/* Part 3: Results in plain words */}
+                  <div className="space-y-2 text-xs leading-relaxed">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">3. What the results mean</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+                        <p className="text-[10px] uppercase tracking-wider text-emerald-400">Quantum KNN</p>
+                        <p className="text-white"><strong className="text-lg font-mono">{qAcc.toFixed(1)}%</strong> accuracy · F1 {qF1.toFixed(1)}%</p>
+                        {qCorrect !== null && <p className="text-slate-400">≈ {qCorrect} of {testRows} test rows correct</p>}
+                      </div>
+                      <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 px-3 py-2">
+                        <p className="text-[10px] uppercase tracking-wider text-indigo-400">Classical KNN</p>
+                        <p className="text-white"><strong className="text-lg font-mono">{cAcc.toFixed(1)}%</strong> accuracy · F1 {cF1.toFixed(1)}%</p>
+                        {cCorrect !== null && <p className="text-slate-400">≈ {cCorrect} of {testRows} test rows correct</p>}
+                      </div>
+                    </div>
+                    <p className="text-slate-300">
+                      {Math.abs(diff) < 0.05
+                        ? 'Both models scored the same on this dataset: measuring similarity with quantum states worked just as well as normal distance.'
+                        : diff > 0
+                        ? `Quantum KNN scored ${diff.toFixed(1)} percentage points higher than classical KNN on this dataset. For this data, comparing rows through quantum-state overlap found better neighbours than straight-line distance.`
+                        : `Classical KNN scored ${Math.abs(diff).toFixed(1)} percentage points higher on this dataset. For this data, normal straight-line distance found better neighbours than quantum-state overlap.`}
+                      {testRows && testRows < 100 && ` Keep in mind the test set is small (${testRows} rows), so one row changes accuracy by about ${(100 / testRows).toFixed(1)} percentage points; small differences can be due to which rows ended up in the test set.`}
+                    </p>
+                    <p className="text-slate-400">
+                      Note: the quantum circuits run on a simulator (PennyLane <code className="font-mono">default.qubit</code>), which computes the
+                      exact quantum states on a normal computer. Results can differ from dataset to dataset; neither model is guaranteed to win every time.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex justify-between items-center pt-2">
               <button
