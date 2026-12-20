@@ -127,31 +127,40 @@ Average **test accuracy** over 5 folds (higher is better):
 | Crop Recommendation | 97.8% | 79.6% | 97.9% | **97.4%** | **+17.7 pts** | −0.6 pts |
 | Agriculture Crop | 100.0% | 95.0% | 100.0% | **99.4%** | +4.4 pts | −0.6 pts |
 | Diabetes | 72.1% | 63.3% | 75.0% | **73.3%** | +10.0 pts | −1.7 pts |
-| Heart Disease | _running_ | | | | | |
-| Loan Approval | _running_ | | | | | |
-| Social Engagement | _running_ | | | | | |
-| Student Performance | _running_ | | | | | |
+| Heart Disease | 81.2% | 71.6% | 83.2% | **85.8%** | +14.2 pts | **+2.6 pts (quantum won 3 folds, tied 1)** |
+| Loan Approval | 73.3% | 75.3% | 80.9% | **79.8%** | +4.6 pts | −1.1 pts (tied 3 folds) |
+| Social Engagement | 86.1% | 72.2% | 90.6% | **88.3%** | +16.1 pts | −2.2 pts (tied 3 folds) |
+| Student Performance | 57.3% | 40.7% | 80.7% | **75.3%** | **+34.7 pts** | −5.3 pts (quantum won 2 folds) |
+| **Average of 10** | **85.6%** | **74.7%** | **89.7%** | **88.2%** | **+13.5 pts** | **−1.5 pts** |
+
+"pts" = percentage points. A "fold win" means the quantum model scored higher than the classical model on that test round.
+
+> **Note on the saved files:** the per-fold details (scores and chosen settings for every test round) are saved in the JSON/CSV files for Iris, Wine, Heart, Loan, Social Engagement and Student Performance. For Breast Cancer, Crop Recommendation, Agriculture Crop and Diabetes, the averages above come from the benchmark's console output of a full run; to save their per-fold details too, run:
+> `python -m backend.scripts.fair_tuning_benchmark --datasets breast_cancer crop_recommendation agriculture_crop diabetes`
+> (the seed is fixed, so it gives the same numbers).
 
 ---
 
 ## 6. What the results mean (in simple words)
 
 1. **Tuning makes a huge difference for the quantum model.**
-   With fixed settings, quantum KNN was far behind (for example 71% on Wine). After fair tuning it reached 95.5% on Wine and 97.4% on Crop. The main reasons:
+   With fixed settings, quantum KNN averaged 74.7%. After fair tuning it averaged **88.2%**, a gain of **13.5 percentage points**. Examples: Wine 71% → 95.5%, Student Performance 41% → 75%, Crop 80% → 97%. The main reasons:
    - The option of using **more qubits** (one per feature) instead of throwing features away to fit into 4 qubits.
-   - Choosing the **angle scale**. Large rotations can "scramble" the quantum states so that every sample looks equally far from every other; smaller rotations keep similar samples close. On Iris, all 5 folds chose the smaller scale (0.5).
-   - Choosing the right **feature map** and *k* per dataset instead of always using Hybrid with k = 3. On Iris the tuning picked simpler maps (Z, ZZ, Pauli), never Hybrid.
+   - Choosing the **angle scale**. Large rotations can "scramble" the quantum states so that every sample looks equally far from every other; smaller rotations keep similar samples close. In the 5 datasets whose per-fold settings are saved (Iris, Heart, Loan, Social, Student), the smaller scale 0.5 was chosen in 20 of 25 folds.
+   - Choosing the right **feature map** and *k* per dataset instead of always using Hybrid with k = 3. In those same 25 folds, the simpler Z / ZZ / Pauli maps were chosen 22 times; a Hybrid map only 3 times (all on Heart).
    - The exact settings chosen in every fold are saved under `quantum_selected` in the summary JSON.
 
-2. **After fair tuning, quantum KNN is very close to classical KNN.**
-   On most datasets the gap is under 1–2 percentage points, and on some test rounds (for example Iris) quantum KNN scored higher.
+2. **After fair tuning, quantum KNN is very close to classical KNN, and beat it on Heart Disease.**
+   - On **Heart Disease**, tuned quantum KNN scored **85.8% vs 83.2%** for tuned classical KNN, winning 3 of the 5 test rounds.
+   - On 7 of the other 9 datasets the gap is about 2 points or less; the biggest gaps are Breast Cancer (−3.0) and Student Performance (−5.3).
+   - Quantum KNN also won individual test rounds on Iris and Student Performance.
 
 3. **Classical KNN is still slightly ahead on average.** This is an honest result and is expected:
    - These experiments run on a **simulator**, so the quantum model is really a very advanced way of measuring similarity. There is no proven rule that this similarity is better than normal distance for every type of data.
    - Research papers on quantum machine learning generally report that quantum models are **competitive**, not that they win on every dataset.
 
 4. **What we can honestly claim:**
-   > "With fair, leakage-free tuning, our Quantum KNN reaches accuracy within about 0.5–3 percentage points of a tuned classical KNN on real-world datasets, and improves on the untuned quantum baseline by up to 24 percentage points."
+   > "With fair, leakage-free tuning on 10 real datasets, our Quantum KNN improves on the untuned quantum baseline by 13.5 percentage points on average (up to 34.7), outperforms a tuned classical KNN on the Heart Disease dataset (85.8% vs 83.2%), and stays within 1.5 percentage points of tuned classical KNN on average."
 
 ---
 
