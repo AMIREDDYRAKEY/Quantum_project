@@ -43,7 +43,7 @@ export const BENCHMARK_MODELS = Object.freeze([
     id: 'adaptive_hybrid_qknn',
     resultKeys: ['adaptive_hybrid_qknn'],
     label: 'Adaptive Hybrid QKNN',
-    category: 'Proposed Enhanced',
+    category: 'Adaptive Enhanced',
   },
 ]);
 

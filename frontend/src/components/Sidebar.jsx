@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export const NAV_PAGES = [
-  { id: 'custom-studio', name: '📂 Custom Dataset Studio', icon: UploadCloud, section: 'Core', badge: 'Research' },
+  { id: 'custom-studio', name: '📂 Custom Dataset Studio', icon: UploadCloud, section: 'Core' },
   { id: 'dashboard', name: 'Executive Dashboard', icon: LayoutDashboard, section: 'Core' },
   { id: 'overview', name: 'Project Overview', icon: BookOpen, section: 'Core' },
   { id: 'dataset-explorer', name: 'Dataset Explorer', icon: Database, section: 'Data' },
@@ -26,7 +26,7 @@ export const NAV_PAGES = [
   { id: 'circuit-viewer', name: 'Circuit Visualizer', icon: Eye, section: 'Quantum' },
   { id: 'classical-knn', name: 'Classical KNN', icon: BarChart3, section: 'Models' },
   { id: 'quantum-knn', name: 'Quantum KNN', icon: Atom, section: 'Models' },
-  { id: 'adaptive-hybrid', name: 'Adaptive Hybrid QKNN', icon: Sparkles, section: 'Models', badge: 'Proposed' },
+  { id: 'adaptive-hybrid', name: 'Adaptive Hybrid QKNN', icon: Sparkles, section: 'Models' },
   { id: 'explainable-ai', name: 'Explainable AI', icon: HelpCircle, section: 'Analysis' },
   { id: 'comparison', name: 'Model Comparison', icon: GitCompare, section: 'Analysis' },
   { id: 'history', name: 'Experiment History', icon: History, section: 'Analysis' },

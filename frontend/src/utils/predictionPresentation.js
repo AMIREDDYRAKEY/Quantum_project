@@ -14,7 +14,7 @@ const LIVE_BENCHMARK_MODEL_IDS = [
 const LIVE_BENCHMARK_LABELS = {
   quantum_knn_z: 'Quantum KNN (Z)',
   quantum_knn_hybrid: 'Quantum KNN (Hybrid)',
-  adaptive_hybrid_qknn: 'Proposed AH-QKNN',
+  adaptive_hybrid_qknn: 'AH-QKNN',
 };
 
 export function buildBenchmarkChartData(datasetResults) {

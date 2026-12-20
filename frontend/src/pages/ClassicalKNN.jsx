@@ -170,7 +170,7 @@ export default function ClassicalKNN({ activeDataset }) {
                 </div>
               </div>
               <div className="mt-4 rounded-lg bg-slate-950 p-3 text-xs text-slate-400">
-                This classical model acts as the benchmark comparison for the four quantum feature maps and the proposed AH-QKNN model.
+                This classical model acts as the benchmark comparison for the four quantum feature maps and the AH-QKNN model.
               </div>
             </div>
           </div>

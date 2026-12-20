@@ -118,7 +118,7 @@ describe('Prediction Playground live-result helpers', () => {
       { name: 'Classical KNN', accuracy: 93.33, f1: 93.27 },
       { name: 'Quantum KNN (Z)', accuracy: 90, f1: 89 },
       { name: 'Quantum KNN (Hybrid)', accuracy: 80, f1: 80.38 },
-      { name: 'Proposed AH-QKNN', accuracy: 90, f1: 89.97 },
+      { name: 'AH-QKNN', accuracy: 90, f1: 89.97 },
     ]);
   });
 

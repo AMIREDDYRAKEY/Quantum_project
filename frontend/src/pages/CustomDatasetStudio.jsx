@@ -1271,7 +1271,7 @@ export default function CustomDatasetStudio() {
               </span>
               <h3 className="text-lg font-black text-white mt-1">Execute Multi-Model Research Benchmark</h3>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                In accordance with quantum research standards, clicking Train evaluates <strong>Classical KNN</strong> alongside all quantum feature maps (<strong>Z, ZZ, Pauli, Hybrid, Paper-aligned Hybrid</strong>) and our proposed <strong>Adaptive Hybrid QKNN (AH-QKNN)</strong> concurrently on identical stratified splits.
+                In accordance with quantum research standards, clicking Train evaluates <strong>Classical KNN</strong> alongside all quantum feature maps (<strong>Z, ZZ, Pauli, Hybrid, Paper-aligned Hybrid</strong>) and our <strong>Adaptive Hybrid QKNN (AH-QKNN)</strong> concurrently on identical stratified splits.
               </p>
             </div>
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../services/api';
 import MetricCard from '../components/MetricCard';
 import ConfusionMatrix from '../components/ConfusionMatrix';
-import { Sparkles, Play, RefreshCw, CheckCircle, TrendingUp, Cpu, Sliders } from 'lucide-react';
+import { Play, RefreshCw, CheckCircle, TrendingUp, Cpu, Sliders } from 'lucide-react';
 
 export default function AdaptiveHybridQKNN({ activeDataset }) {
   const [weighted, setWeighted] = useState(true);
@@ -36,9 +36,6 @@ export default function AdaptiveHybridQKNN({ activeDataset }) {
   return (
     <div className="space-y-6">
       <div>
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-400 border border-cyan-500/20 mb-2">
-          <Sparkles className="h-3.5 w-3.5" /> Proposed Model
-        </div>
         <h2 className="text-xl font-bold text-white flex items-center gap-2">
           Adaptive Hybrid Quantum KNN (AH-QKNN)
         </h2>

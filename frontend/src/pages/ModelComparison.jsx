@@ -120,7 +120,7 @@ export default function ModelComparison({ activeDataset }) {
             Empirical Model Comparison &amp; Benchmark Reports
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Side-by-side performance matrix: Classical KNN, Paper QKNN Baselines, and Proposed AH-QKNN.
+            Side-by-side performance matrix: Classical KNN, Paper QKNN Baselines, and AH-QKNN.
           </p>
         </div>
 

@@ -67,14 +67,14 @@ export default function Dashboard({ activeDataset, setActivePage }) {
         <div className="relative z-10 max-w-3xl">
           <div className="inline-flex items-center gap-2 rounded-full bg-cyan-500/20 px-3 py-1 text-xs font-bold text-cyan-300 border border-cyan-500/30 mb-3">
             <Sparkles className="h-3.5 w-3.5" />
-            Research Platform &bull; Adaptive Hybrid Quantum KNN
+            Adaptive Hybrid Quantum KNN
           </div>
           <h2 className="text-2xl font-black text-white sm:text-3xl tracking-tight">
             Enhanced Quantum k-NN Classification System
           </h2>
           <p className="mt-2 text-sm text-slate-300 leading-relaxed">
             Replicating and advancing IEEE ICOCT 2025 research utilizing PennyLane quantum circuits.
-            Evaluating Z, ZZ, Pauli, and Extended Hybrid Feature Maps alongside our proposed
+            Evaluating Z, ZZ, Pauli, and Extended Hybrid Feature Maps alongside our
             Validation-Guided Adaptive Hybrid Quantum KNN (AH-QKNN).
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
@@ -88,7 +88,7 @@ export default function Dashboard({ activeDataset, setActivePage }) {
               onClick={() => setActivePage('adaptive-hybrid')}
               className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-700 transition"
             >
-              Explore AH-QKNN Proposed Model
+              Explore AH-QKNN Model
             </button>
             <button
               onClick={() => setActivePage('comparison')}
@@ -103,7 +103,7 @@ export default function Dashboard({ activeDataset, setActivePage }) {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
-          title="Proposed AH-QKNN Accuracy"
+          title="AH-QKNN Accuracy"
           value={ahResults?.accuracy ? `${(ahResults.accuracy * 100).toFixed(1)}%` : '--'}
           subtitle={`Selected: ${ahResults?.best_feature_map?.toUpperCase() || 'Hybrid'}, K=${ahResults?.best_k || 3}`}
           icon={Sparkles}

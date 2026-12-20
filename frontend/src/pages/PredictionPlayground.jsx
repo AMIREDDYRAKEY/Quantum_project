@@ -443,7 +443,7 @@ export default function PredictionPlayground({ activeDataset = 'iris' }) {
               onChange={(e) => setModelType(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs font-semibold text-white focus:outline-none"
             >
-              <option value="adaptive_hybrid_qknn">Adaptive Hybrid QKNN (Proposed - Best)</option>
+              <option value="adaptive_hybrid_qknn">Adaptive Hybrid QKNN</option>
               <option value="quantum_knn">Standard Quantum KNN</option>
               <option value="classical_knn">Classical KNN (Scikit-Learn)</option>
             </select>
